@@ -41,6 +41,36 @@ window.__ModuleLoader__.load({
       return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
     }
 
+    const STYLE_ID = 'gy-memory-plus-style'
+
+    /**
+     * Pull the stylesheet from the Host half and attach it once.
+     *
+     * The document-level injection is attempted from the Host too, but this path is the
+     * deterministic one: same-origin fetch through the authenticated `/api` channel, with
+     * no assumption about how the host renders the served document.
+     */
+    function useEnsureStyle() {
+      useEffect(() => {
+        if (typeof document === 'undefined' || document.getElementById(STYLE_ID)) return undefined
+        let cancelled = false
+        fetch('api/memory-plus.style', { credentials: 'same-origin', headers: { accept: 'text/css' } })
+          .then((response) => (response.ok ? response.text() : null))
+          .then((css) => {
+            if (cancelled || !css || document.getElementById(STYLE_ID)) return
+            const el = document.createElement('style')
+            el.id = STYLE_ID
+            el.setAttribute('data-gy', 'memory-plus')
+            el.textContent = css
+            document.head.appendChild(el)
+          })
+          .catch(() => {})
+        return () => {
+          cancelled = true
+        }
+      }, [])
+    }
+
     /** Portal target helper: returns createPortal when react-dom is on the module table. */
     function portal() {
       try {
@@ -65,6 +95,8 @@ window.__ModuleLoader__.load({
       const [box, setBox] = useState(null)
       const [tick, setTick] = useState(0)
       const [state, setState] = useState({ phase: 'loading', data: null, error: null })
+
+      useEnsureStyle()
 
       // Anchor below the host's tab row and stretch to the viewport bottom.
       useLayoutEffect(() => {
@@ -181,9 +213,17 @@ window.__ModuleLoader__.load({
               ),
             )
 
+      // z-index, surface and text colour are repeated inline so the page still works
+      // before the stylesheet arrives; the stylesheet supplies spacing and typography.
+      const base = {
+        zIndex: 2147483000,
+        background: 'var(--dsw-alias-bg-layer-1)',
+        color: 'var(--dsw-alias-label-primary)',
+        overflow: 'auto',
+      }
       const pageStyle = box
-        ? { position: 'fixed', top: `${box.top}px`, left: `${box.left}px`, width: `${box.width}px`, bottom: '0px' }
-        : { position: 'fixed', inset: '0px' }
+        ? { ...base, position: 'fixed', top: `${box.top}px`, left: `${box.left}px`, width: `${box.width}px`, bottom: '0px' }
+        : { ...base, position: 'fixed', inset: '0px' }
       const page = h('div', {
         className: 'gy-page',
         style: pageStyle,

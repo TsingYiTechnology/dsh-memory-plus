@@ -130,6 +130,8 @@ export const Config = z.object({
 
   ui: z.object({
     wizard: z.boolean().default(true),
+    /** Inject a one-shot page diagnostic that reports stacking conflicts. */
+    diagnostics: z.boolean().default(true),
     recallBadges: z.boolean().default(true),
   }),
 

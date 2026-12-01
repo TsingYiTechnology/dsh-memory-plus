@@ -276,6 +276,8 @@ turn/end(completed)
 score = 0.30·layerWeight + 0.20·recency + 0.25·lexical(BM25) + 0.15·confidence + 0.05·pinned + 0.05·topicMatch
 ```
 
+**打分只负责排序，相关性另有一道门**：无词面命中且无主题命中的条目直接丢弃（除非 `pinned`），否则「层权重 + 新鲜度 + 置信度」本身就足以让任何一条近期笔记越过阈值。这条是实现时补上的，见 `docs/IMPLEMENTATION.md`。
+
 - **tokenizer**：中文按 2-gram + 词典切分，英文按词干，全小写；查询侧同样处理。
 - **layerWeight**：user-rule 0.95 / project-rule 0.90 / project-note 0.75 / weekly 0.55 / daily 0.45。
 - **recency**：指数衰减，半衰期按层不同（daily 3 天、notes 30 天、rules 不衰减）。
@@ -468,6 +470,8 @@ dsh-memory-plus/
 ---
 
 ## 13. 待验证 / 风险（实现前必须先确认）
+
+> M0/M1 实施后已核实的条目与设计修正见 [`IMPLEMENTATION.md`](IMPLEMENTATION.md)；下面保留原始清单，未解决项仍有效。
 
 1. **`Agent.inject()` 精确签名**：`cordis_inspect_query` 的 `Agent` 接口只暴露 `id`，`inject/followup/ctx` 在 `@deepseek-ai/dsh-agent-loop` 的具体类型上。需读该包源码或 d.ts 确认 `content` 形状与来源标记。
 2. **静默子代理的 `delivery` 语义**：需确认 `delivery: 'caller'` 不会把结果投进主会话 inbox；否则改用 `ctx.agents.create()` 自建一次性 agent 并自行 dispose。

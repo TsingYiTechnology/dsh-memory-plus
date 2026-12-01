@@ -6,8 +6,9 @@ Proactive, file-based long-term memory for DeepSeek Harness.
 
 | Capability | How it works |
 |---|---|
-| **Recall without asking** | At every turn boundary the Host scores your stored notes against the situation (recent messages, touched files) and queues the winners into the next model step. The model never has to call a tool to remember. |
+| **Recall without asking** | When a turn starts, the Host scores stored notes against the situation (the incoming message, touched files) and appends the winners to that same model call. The model never has to call a tool to remember. |
 | **Layered store** | User rules, project rules, project notes, daily journal, and weekly journal — five layers with different trust and decay, all plain Markdown. |
+| **Silent distillation** | When a turn ends, a background subagent decides what is worth keeping, groups it by topic, and writes it to the journal. Its judgement never enters your conversation. |
 | **Explainable recall** | Every activation writes a decision record with the full score breakdown, so "why did this come back" is always answerable. |
 | **Human-owned** | Two roots only: `~/.dsh-memory` (global) and `<project>/.dsh-memory` (project). `git`, `grep`, an editor, or the file manager is your management UI. |
 
@@ -16,9 +17,13 @@ Proactive, file-based long-term memory for DeepSeek Harness.
 Two fixed boundaries, nothing else:
 
 1. **Stable section** — user and project rules are registered as a prompt section. The text is byte-identical while the content is unchanged, so the provider's prefix cache keeps hitting.
-2. **Tail injection** — recalled facts are appended as a `notice`-form user message into the agent inbox. History is never rewritten; the prefix is never invalidated.
+2. **Tail append** — recalled facts are appended as a `notice`-form message to the messages entering the step. History is never rewritten, and the block always rides the model call the user's own message triggered.
 
 Recall is budgeted: item count, token cost, and a score floor all apply before anything is injected.
+
+## Panel
+
+A 光忆 control sits in the session header beside the view tabs. It opens a panel showing the store roots, entry counts by layer, the last recall's score breakdown, the last distillation result, and the most recent entries. It reads one JSON endpoint (`GET /memory-plus/overview`) that the Host half serves on the app's own HTTP port.
 
 ## Store layout
 
@@ -30,7 +35,7 @@ Recall is budgeted: item count, token cost, and a score floor all apply before a
   reminders/reminders.jsonl
   handoffs/<workspaceKey>/   multi-segment handoff notes
   imports/                   pending cross-tool imports (review before use)
-  _meta/                     activation + write audit logs, trash
+  _meta/                     activation / write / distill audit logs, trash
 
 <project>/.dsh-memory/
   rules.md                   project rules (prompt section)
@@ -52,12 +57,14 @@ Recall is budgeted: item count, token cost, and a score floor all apply before a
 
 | Tool | Purpose |
 |---|---|
-| `memory_search` | Search stored entries, session history, or handoff notes |
+| `memory_search` | Search stored entries or session history |
 | `memory_write` | Record a fact explicitly (runs the full write gate) |
 | `memory_audit` | Inspect one entry's evidence chain and score history |
 
 ## Known limits
 
 - Recall uses lexical scoring (CJK bigrams + BM25). Semantically related wording that shares no term is not recalled; the optional embedding path is not implemented yet.
+- Distillation needs a subagent provider (`spawn` by default). Without one it falls back to deterministic extraction of explicit user directives, marked with lower confidence.
 - The write gate rejects anything that looks like a credential instead of redacting it, so a fact pasted together with a key is dropped as a whole.
+- The conversation view tabs themselves are host-owned; the panel opens from a header control instead of adding a third tab.
 - Each automatic behavior can be turned off in Settings; with `unattended` on, nothing prompts and every failure is silent.

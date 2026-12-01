@@ -3,6 +3,8 @@
  * Run: <bundled node> test/smoke.mjs
  */
 import assert from 'node:assert/strict'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { appendJournalFacts, formatDocument, formatEvidence, parseDocument, parseJournal } from '../lib/entries.js'
 import { buildIndex, search } from '../lib/indexer.js'
 import { estimateTokens, recall } from '../lib/recall.js'
@@ -183,6 +185,13 @@ test('findProjectRoot walks up to a marker', () => {
   assert.equal(roots.wsKey, workspaceKey('E:\\Projects\\dsh-memory-plus'))
   assert.ok(roots.project.endsWith('.dsh-memory'))
   assert.ok(roots.global.endsWith('.dsh-memory'))
+})
+
+test('the global root is never mistaken for a project root', () => {
+  // Walking up from the user's home directory must not treat ~/.dsh-memory as a project.
+  const roots = resolveRoots({ cwd: homedir(), globalRoot: join(homedir(), '.dsh-memory') })
+  assert.equal(roots.project, null)
+  assert.notEqual(roots.wsKey, workspaceKey(homedir()))
 })
 
 test('estimateTokens counts cjk as one token each', () => {

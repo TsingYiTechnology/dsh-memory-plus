@@ -21,9 +21,11 @@ Two fixed boundaries, nothing else:
 
 Recall is budgeted: item count, token cost, and a score floor all apply before anything is injected.
 
-## Panel
+## Tab
 
-A 光忆 control sits in the session header beside the view tabs. It opens a panel showing the store roots, entry counts by layer, the last recall's score breakdown, the last distillation result, and the most recent entries. It reads one JSON endpoint (`GET /memory-plus/overview`) that the Host half serves on the app's own HTTP port.
+光忆 is a real conversation View: it registers into the host's `conversation.view` list slot with `order: 50`, so it renders beside 对话 and 统计 as a fourth tab (`chat` 0, `trajectory` 10, `stats` 40) and inherits the same tab bar, view selection and persistence.
+
+The tab shows the store roots, entry counts by layer, the last recall's score breakdown, the last distillation result, and the most recent entries. It reads `GET /api/memory-plus.overview`, registered on the shared connection channel, so the app's own trust and auth apply (owner-only). Opening the tab never starts a turn and never talks to the model.
 
 ## Store layout
 
@@ -66,5 +68,5 @@ A 光忆 control sits in the session header beside the view tabs. It opens a pan
 - Recall uses lexical scoring (CJK bigrams + BM25). Semantically related wording that shares no term is not recalled; the optional embedding path is not implemented yet.
 - Distillation needs a subagent provider (`spawn` by default). Without one it falls back to deterministic extraction of explicit user directives, marked with lower confidence.
 - The write gate rejects anything that looks like a credential instead of redacting it, so a fact pasted together with a key is dropped as a whole.
-- The conversation view tabs themselves are host-owned; the panel opens from a header control instead of adding a third tab.
+- The tab renders one snapshot per open; it does not live-update while the store changes.
 - Each automatic behavior can be turned off in Settings; with `unattended` on, nothing prompts and every failure is silent.

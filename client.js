@@ -435,7 +435,7 @@ window.__ModuleLoader__.load({
       )
 
       // No z-index here on purpose: an inline value would permanently beat the stylesheet.
-      // Stacking lives in .gy-page (z-index 30) so it can be tuned without a bundle reload.
+      // Stacking lives in .gy-page (z-index 20) so it can be tuned without a bundle reload.
       const base = {
         background: 'var(--dsw-alias-bg-layer-1)',
         color: 'var(--dsw-alias-label-primary)',
@@ -453,8 +453,14 @@ window.__ModuleLoader__.load({
       }, content)
 
       const createPortal = portal()
+      // Mount inside the application root, not <body>. The frame overlays (the desktop pet,
+      // toasts, dialogs) live inside #root; a body-level sibling would paint above the whole
+      // app regardless of their z-index, because #root itself has no stacking order.
+      const host = typeof document !== 'undefined'
+        ? (document.getElementById('root') ?? document.body)
+        : null
       return h('div', { ref: anchorRef },
-        createPortal ? createPortal(shell, document.body) : shell)
+        createPortal && host ? createPortal(shell, host) : shell)
     }
 
     return {

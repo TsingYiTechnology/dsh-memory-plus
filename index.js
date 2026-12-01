@@ -66,7 +66,7 @@ export const Config = z.object({
     provider: z.string().default('spawn'),
     /** Cheap model used for the keep/drop judgement; empty keeps the session model. */
     model: z.string().default(''),
-    timeoutMs: z.number().step(1).min(1000).max(120000).default(12000),
+    timeoutMs: z.number().step(1).min(1000).max(120000).default(20000),
     /** Turns shorter than this are not worth a distillation round. */
     minTurnChars: z.number().step(1).min(0).max(10000).default(80),
     /** Fall back to deterministic rules when the subagent fails. */

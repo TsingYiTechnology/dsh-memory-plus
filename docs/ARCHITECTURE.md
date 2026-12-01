@@ -1,7 +1,7 @@
-# 光忆 (Light Memory) — 插件架构设计
+# 光忆 (Memory Plus) — 插件架构设计
 
 > 目标版本：随当前 DSH Desktop 安装（profile: desktop，GUI `http://127.0.0.1:2267`）
-> 插件包名：`@local/guang-yi` · Loader 行：`guangyi`（Host）+ 同一 bundle 的 `dsh.client`（UI）
+> 插件包名：`@local/dsh-memory-plus` · Loader 行：`memory-plus`（Host）+ 同一 bundle 的 `dsh.client`（UI）
 > 本文档中的 API 均已在本机运行时通过 `cordis_inspect_query` 核对；核不到的一律标注「待验证」。
 
 ---
@@ -428,7 +428,7 @@ export const Config = {
 ```text
 dsh-memory-plus/
 ├─ package.json                  # dsh.bundle.patch + dsh.client
-├─ cordis.patch.yml              # insert: guangyi 行
+├─ cordis.patch.yml              # insert: memory-plus 行
 ├─ index.js                      # export function apply(ctx, config)
 ├─ client.js                     # Client 工厂：向导卡片 + 召回徽章
 ├─ locale/{en,zh}.json           # meta.title / meta.description / UI 文案

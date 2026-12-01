@@ -1,5 +1,5 @@
 /**
- * 光忆 (Light Memory) — Host half.
+ * 光忆 (Memory Plus) — Host half.
  *
  * Proactive long-term memory for DeepSeek Harness: recall at the turn boundary,
  * layered file store, explainable activation, human-owned data.
@@ -8,7 +8,7 @@
 import z from '@deepseek-ai/schemastery'
 import { MemoryEngine } from './lib/engine.js'
 
-export const name = 'guangyi'
+export const name = 'memory-plus'
 
 /**
  * Hard dependencies only. Optional services (`subagents`, `tokenMeter`, `schedule`,

@@ -1,4 +1,4 @@
-# 光忆 (Light Memory)
+# 光忆 (Memory Plus)
 
 Proactive, file-based long-term memory for DeepSeek Harness.
 

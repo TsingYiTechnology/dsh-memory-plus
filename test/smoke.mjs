@@ -7,6 +7,7 @@ import { appendJournalFacts, formatDocument, formatEvidence, parseDocument, pars
 import { buildIndex, search } from '../lib/indexer.js'
 import { estimateTokens, recall } from '../lib/recall.js'
 import { GATE_DEFAULTS, checkFact, scanSecrets } from '../lib/gate.js'
+import { rulesExtract } from '../lib/distill.js'
 import { findProjectRoot, resolveRoots, workspaceKey } from '../lib/paths.js'
 import { tokenize } from '../lib/tokenize.js'
 
@@ -150,6 +151,19 @@ test('gate rejects credentials, injection, duplicates, shape', () => {
 test('scanSecrets reports kinds and never the value', () => {
   const kinds = scanSecrets('key=AKIAABCDEFGHIJKLMNOP done')
   assert.deepEqual(kinds, ['aws-access-key'])
+})
+
+test('rules fallback keeps explicit user directives only', () => {
+  const events = [
+    { type: 'user/message', data: { content: [{ type: 'text', text: '今天天气不错，随便聊聊。' }] } },
+    { type: 'user/message', data: { content: [{ type: 'text', text: '记住：这个仓库禁止直接改 dist 目录。以后都要先跑构建。' }] } },
+    { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '好的，我记住了。' }] } } },
+    { type: 'user/message', data: { content: [{ type: 'text', text: '<memory-recall from="auto">x</memory-recall>' }] } },
+  ]
+  const facts = rulesExtract(events)
+  assert.equal(facts.length, 2)
+  assert.ok(facts.every((fact) => fact.topic === '约定与偏好'))
+  assert.ok(facts.some((fact) => fact.text.includes('禁止直接改 dist')))
 })
 
 test('workspaceKey is stable and separates workspaces', () => {

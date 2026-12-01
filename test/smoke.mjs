@@ -105,9 +105,28 @@ test('recall applies threshold, budget, and reports reasons', () => {
   assert.ok(budgeted.dropped.some((item) => item.reason === 'budget'))
 })
 
+test('recall drops unrelated recent entries instead of injecting them', () => {
+  const now = Date.parse('2026-12-02T00:00:00+08:00')
+  const docs = [
+    { id: 'a', layer: 'project-note', topic: '构建与测试', text: '本仓库用 pnpm。', confidence: 0.8, updatedAt: now, tokens: 10 },
+    { id: 'z', layer: 'project-note', topic: '咖啡', text: '用户喜欢手冲咖啡。', confidence: 0.9, updatedAt: now, tokens: 10 },
+  ]
+  const result = recall({
+    entries: docs, index: buildIndex(docs), now,
+    situation: { text: 'pnpm 构建失败', files: [], wsKey: 'w' },
+    options: { maxItems: 5, maxTokens: 600, minScore: 0.3 },
+  })
+  assert.deepEqual(result.chosen.map((entry) => entry.id), ['a'])
+  assert.ok(result.dropped.some((item) => item.id === 'z' && item.reason === 'no-relevance'))
+})
+
 test('gate rejects credentials, injection, duplicates, shape', () => {
   const gate = GATE_DEFAULTS
   assert.equal(checkFact('本仓库用 pnpm 构建。', { gate }).ok, true)
+  // One ordinary Chinese sentence with acronyms must never look like repetition.
+  assert.equal(checkFact('本仓库用 pnpm workspace，构建前必须先跑 pnpm -r build，否则类型声明缺失。', { gate }).ok, true)
+  const repeated = '构建失败是因为漏了生成步骤 '.repeat(4).trim()
+  assert.equal(checkFact(repeated, { gate }).code, 'G2-repetition')
   for (const bad of [
     'password= hunter2hunter2',
     'token: sk-abcdefghijklmnopqrstuvwxyz012345',

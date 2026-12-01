@@ -36,8 +36,22 @@ design assumed versus what the code does, so the next stage starts from facts.
 - `memory_search` ranked the matching note first.
 - Settings shows every field from the Config schema (entry status `schema` after activation).
 
+## Web view (verified against the running page)
+
+| Question | Measured answer |
+|---|---|
+| Where does 光忆 live? | `conversation.view` is a **list slot**, so a tab is a registration: `chat` 0, `trajectory` 10, `stats` 40 → `memory-plus` 50. The host renders one selected entry at a time and keeps the tab bar, so no extra panel slot is needed. |
+| Why is the composer still visible under a view? | A view slot renders inside the conversation column; the composer sits below it in normal flow. The page is portalled, measured from the tab row's bottom, and stretched to the viewport bottom so it covers the composer. |
+| How is the stylesheet delivered? | Two ways: an `IndexInjection` row of kind `style` through `webserver/index-inject`, and the owner-only `GET /api/memory-plus.style` route the view fetches on mount. The fetch path is the reliable one — the injection alone left the page unstyled. |
+| Why did `z-index: 30` / `20` still cover the desktop pet? | The pet's own `z-index: 40` only counts inside its parent. Measured chain: `div.dsh-pet-root` fixed 40 → `div.mP3x-q_overlayLayer` absolute **20** → `mP3x-q_frame` → `#root`. The pet's effective value is therefore 20, so any page value ≥ 20 wins (equal values are broken by DOM order). |
+| Final stacking | `.gy-page { z-index: 10 }` — above the conversation column and composer (normal flow), below the column handle (11), the overlay layer and pet (20), the frame toggles (30) and dialogs (80). |
+| Why portal to `#root` instead of `<body>`? | `#root` has no stacking order of its own, so a `<body>` sibling with any positive z-index paints above the entire application and the pet's z-index never enters the comparison. |
+| How was this diagnosed? | `lib/diag-script.js`, injected as a `script` IndexInjection: it waits until `.gy-page` renders, then posts the page's computed chain, every explicitly stacked layer, `elementsFromPoint` at four corners, and pet candidates — stored at `_meta/diag.json`. Guessing at stacking order had failed three times; the probe solved it in one round. |
+
+Two client-side facts worth remembering: the page runs under the `dsh-app://app/` scheme (not http), and client bundle changes need a full restart of the app, while stylesheet-only changes need just a page refresh.
+
 ## Not yet verified
 
-- Tail injection of a recall block inside a live session (this turn boundary has not been replayed yet).
-- Subagent distillation end-to-end.
-- Behavior on a second simultaneous workspace (cache keys are written for it, but concurrency is untested).
+- Behaviour on a second simultaneous workspace (cache keys are written for it, but concurrency is untested).
+- The rule-based distill fallback against a profile with no subagent provider.
+- Dark-theme appearance of the view (only token correctness is verified).

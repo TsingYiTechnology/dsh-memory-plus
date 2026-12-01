@@ -434,8 +434,9 @@ window.__ModuleLoader__.load({
         ),
       )
 
+      // No z-index here on purpose: an inline value would permanently beat the stylesheet.
+      // Stacking lives in .gy-page (z-index 30) so it can be tuned without a bundle reload.
       const base = {
-        zIndex: 2147483000,
         background: 'var(--dsw-alias-bg-layer-1)',
         color: 'var(--dsw-alias-label-primary)',
         overflow: 'hidden',

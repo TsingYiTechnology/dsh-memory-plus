@@ -1,4 +1,4 @@
-# DSH Memory Plus — 插件架构设计
+# 光忆 (Memory Plus) — 插件架构设计
 
 > 目标版本：随当前 DSH Desktop 安装（profile: desktop，GUI `http://127.0.0.1:2267`）
 > 插件包名：`@local/dsh-memory-plus` · Loader 行：`memory-plus`（Host）+ 同一 bundle 的 `dsh.client`（UI）
@@ -9,7 +9,7 @@
 ## 1. 设计原则
 
 1. **记忆是文件，不是数据库。** 全部落盘为可直接阅读、`grep`、`git` 的 Markdown/JSONL。DSH 侧只持有**派生缓存**（索引、投影），删掉缓存不丢任何信息。这是「记忆属于你」和「可携带」的物理保证。
-2. **注入位置决定缓存成本。** 稳定的规则进系统提示段；每轮变化的召回内容只走**尾部追加**（`agent.inject()`），历史前缀一个字节都不改。
+2. **注入位置决定缓存成本。** 稳定的规则进系统提示段；每轮变化的召回内容只在 `agent/pre-step` 里**追加到本 step 消息列表尾部**，历史前缀一个字节都不改。
 3. **插件计算，框架驱动。** 派生状态用 `ctx.sessionProjections` 的纯 `apply(state, event)` 单元，不订阅 `session/event` 重扫全量。
 4. **零指令，但可关闭。** 每个自动行为都有独立开关与 token 预算；`unattended` 打开后所有自动行为不产生任何可见 UI。
 5. **写入即审查。** 所有写入（模型写的、导入的、子代理写的）经过同一道门禁；读取路径再跑一次凭证扫描，双保险。
@@ -25,7 +25,7 @@
 |---|---|---|
 | Host 引擎 | `index.js` + `lib/**` | 存储、索引、检索、注入、沉淀、提醒、Astra、门禁、工具、命令 |
 | Client UI | `client.js` | 欢迎向导、召回徽章、设置页辅助入口（不承载引擎逻辑） |
-| 配置面 | `Config` schema | 自动投影成 **设置 → 插件 → Memory Plus** 表单，逐个开关免费获得 |
+| 配置面 | `Config` schema | 自动投影成 **设置 → 插件 → 光忆** 表单，逐个开关免费获得 |
 
 关键取舍：**不新造 session 事件类型**。DSH 规定插件不得 `append` 新 `type`（会拒绝重开 Session），`appendPluginRecord()` 也仅限官方实验包。因此引擎状态全部放在：
 
@@ -41,7 +41,7 @@
 |---|---|---|
 | 稳定规则进系统提示 | `ctx.systemPrompt.section({name, order, text, interpolate?, complete?})`；`text` 可为 `(ctx) => string` | ✅ |
 | 动态运行时上下文 | `ctx.systemPrompt.context({name, order, text, required?})` | ✅ |
-| 尾部注入下一个 step | `agent.inject()` → 日志记录 `agent/inbox/spliced`，进入下一个被接纳的 step；**不会唤醒代理** | ✅（文档级，签名待验证） |
+| 注入本 step 的上下文 | `agent/pre-step`（waterfall）返回 `{...decision, messages:[...decision.messages, 公告消息]}`，与用户输入同一次模型调用 | ✅（已实测） |
 | 每轮情境 | `agent/pre-step`（waterfall，可改进入本 step 的消息）、`agent/turn-stopping`（serial，回合将关） | ✅ |
 | 回合持久事件 | `turn/start` / `turn/end`（含 `reason: completed｜aborted｜error｜max-tokens｜forked…`）、`assistant/message`、`tool/result` | ✅ |
 | 静默子代理 | `ctx.subagents.startActivation(spec)`；`spec.agentOptions = {provider, model}` 可指定廉价模型 | ✅ |
@@ -62,11 +62,11 @@
 | 边界 | 通道 | 内容 | 稳定性要求 |
 |---|---|---|---|
 | **A 稳定层** | `systemPrompt.section()` | 用户级规则、项目级规则、注入协议说明 | 内容不变则字节不变：**禁止时间戳、随机 id、计数** |
-| **B 动态层** | `agent.inject()` 尾部 | 召回条目、到期提醒、交接笔记、沉淀回执 | 每回合 ≤1 次，硬 token 上限 |
+| **B 动态层** | `agent/pre-step` 尾部追加 | 召回条目、到期提醒、交接笔记、沉淀回执 | 每回合 ≤1 次，硬 token 上限，只追加不改历史 |
 | **C 工具层** | `ctx.tools.register` | `memory_search` 等按需检索 | 模型主动调用 |
 | **D 人类层** | 命令 + 设置页 + 文件本身 | `/memory …`、开关、直接打开目录 | — |
 
-**为什么不用 `agent/pre-step` 改写消息**：waterfall 改写会改变历史语义、且需与其他监听者协作；`inject()` 语义就是「追加到 inbox，下一 step 生效」，天然尾部、天然可审计（有 `agent/inbox/spliced` 日志）。
+**为什么不在 turn-stopping 用 `agent.inject()`**：`inject()` 只把消息排进 next-step 队列且不唤醒代理，于是它落到的是**之后**某个 step；而那个 step 可能没有任何用户输入（实测：注入块自己开了一个回合，白烧一次模型调用）。`pre-step` 改写进入本 step 的消息列表，保证注入始终落在用户触发的那次模型调用里，且仍是纯尾部追加。
 
 **前缀缓存规则**（写进实现约束，不容妥协）：
 
@@ -162,10 +162,10 @@ sensitive: false
 ### 5.1 主动联想，零指令
 
 - **情境来源**（全部来自 projection，零额外读取）：最近 3 轮用户消息文本、当前 workspaceKey、本轮出现过的文件路径、显式 `@` 引用、本会话已注入历史。
-- **时机**：`turn-stopping` 计算（有完整回合语义），`agent.inject()` 投递 → 下一轮第一个 step 生效。若用户长时间不回来，注入就停在 inbox，不产生成本。
+- **时机**：`agent/pre-step`。只在「本 step 带了真实输入」且「本回合还没召回过」时执行，一次模型调用一次召回；情境优先取本 step 的输入，其次取会话里最近的真实用户消息（**排除自己注入过的块**，否则检索会自我强化）。
 - **预算**：`maxItemsPerTurn`（默认 5）、`maxTokensPerTurn`（默认 600）、`minScore`（默认 0.35）三重约束，先裁剪后注入。
 - **去重**：projection 维护 `injectedIds` LRU（窗口默认 8 轮），同一 `mem_id` 窗口内不重复注入。
-- **关闭**：`recall.enabled = false` → 完全不注册 `turn-stopping` 监听，零开销。
+- **关闭**：`recall.enabled = false` → 完全不注册 `pre-step` 监听，零开销。
 
 ### 5.2 多层记忆引擎
 
@@ -275,6 +275,8 @@ turn/end(completed)
 ```text
 score = 0.30·layerWeight + 0.20·recency + 0.25·lexical(BM25) + 0.15·confidence + 0.05·pinned + 0.05·topicMatch
 ```
+
+**打分只负责排序，相关性另有一道门**：无词面命中且无主题命中的条目直接丢弃（除非 `pinned`），否则「层权重 + 新鲜度 + 置信度」本身就足以让任何一条近期笔记越过阈值。这条是实现时补上的，见 `docs/IMPLEMENTATION.md`。
 
 - **tokenizer**：中文按 2-gram + 词典切分，英文按词干，全小写；查询侧同样处理。
 - **layerWeight**：user-rule 0.95 / project-rule 0.90 / project-note 0.75 / weekly 0.55 / daily 0.45。
@@ -463,11 +465,13 @@ dsh-memory-plus/
 | **M5** 携带与治理 | 导入扫描、导出、`/memory review|forget`、向导 UI | 扫 `CLAUDE.md` 出候选；删除可还原 |
 | **M6** 硬化 | 多工作区并发、token 预算、性能、无人值守 | 两个工作区同时跑，缓存与去重互不覆盖 |
 
-**性能红线**：`turn-stopping` 主路径同步开销 ≤ 5ms（只做快照入队）；索引重建单文件 ≤ 50ms；每轮额外 token ≤ 600（B 层）+ 900（A 层一次性）。
+**性能红线**：`pre-step` 增加的开销 ≤ 50ms（本地文件 + 内存 BM25，实测一次召回 4ms）；索引重建单文件 ≤ 50ms；每轮额外 token ≤ 600（B 层）+ 900（A 层一次性）。
 
 ---
 
 ## 13. 待验证 / 风险（实现前必须先确认）
+
+> M0/M1 实施后已核实的条目与设计修正见 [`IMPLEMENTATION.md`](IMPLEMENTATION.md)；下面保留原始清单，未解决项仍有效。
 
 1. **`Agent.inject()` 精确签名**：`cordis_inspect_query` 的 `Agent` 接口只暴露 `id`，`inject/followup/ctx` 在 `@deepseek-ai/dsh-agent-loop` 的具体类型上。需读该包源码或 d.ts 确认 `content` 形状与来源标记。
 2. **静默子代理的 `delivery` 语义**：需确认 `delivery: 'caller'` 不会把结果投进主会话 inbox；否则改用 `ctx.agents.create()` 自建一次性 agent 并自行 dispose。

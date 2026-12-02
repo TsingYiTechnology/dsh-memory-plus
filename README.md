@@ -1,4 +1,4 @@
-# DSH Memory Plus
+# 光忆 (Memory Plus)
 
 给 DeepSeek Harness 加一层「会自己记事、自己想起来」的记忆系统。
 

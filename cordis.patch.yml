@@ -1,0 +1,3 @@
+- insert:
+    - id: memory-plus
+      name: '@local/dsh-memory-plus'

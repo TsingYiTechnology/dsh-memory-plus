@@ -1,0 +1,72 @@
+# 光忆 (Memory Plus)
+
+Proactive, file-based long-term memory for DeepSeek Harness.
+
+## What it does
+
+| Capability | How it works |
+|---|---|
+| **Recall without asking** | When a turn starts, the Host scores stored notes against the situation (the incoming message, touched files) and appends the winners to that same model call. The model never has to call a tool to remember. |
+| **Layered store** | User rules, project rules, project notes, daily journal, and weekly journal — five layers with different trust and decay, all plain Markdown. |
+| **Silent distillation** | When a turn ends, a background subagent decides what is worth keeping, groups it by topic, and writes it to the journal. Its judgement never enters your conversation. |
+| **Explainable recall** | Every activation writes a decision record with the full score breakdown, so "why did this come back" is always answerable. |
+| **Human-owned** | Two roots only: `~/.dsh-memory` (global) and `<project>/.dsh-memory` (project). `git`, `grep`, an editor, or the file manager is your management UI. |
+
+## How recall enters the prompt
+
+Two fixed boundaries, nothing else:
+
+1. **Stable section** — user and project rules are registered as a prompt section. The text is byte-identical while the content is unchanged, so the provider's prefix cache keeps hitting.
+2. **Tail append** — recalled facts are appended as a `notice`-form message to the messages entering the step. History is never rewritten, and the block always rides the model call the user's own message triggered.
+
+Recall is budgeted: item count, token cost, and a score floor all apply before anything is injected.
+
+## Tab
+
+光忆 is a real conversation View: it registers into the host's `conversation.view` list slot with `order: 50`, so it renders beside 对话 and 统计 as a fourth tab (`chat` 0, `trajectory` 10, `stats` 40) and inherits the same tab bar, view selection and persistence.
+
+The tab shows the store roots, entry counts by layer, the last recall's score breakdown, the last distillation result, and the most recent entries. It reads `GET /api/memory-plus.overview`, registered on the shared connection channel, so the app's own trust and auth apply (owner-only). Opening the tab never starts a turn and never talks to the model.
+
+## Store layout
+
+```
+~/.dsh-memory/
+  rules/user.md              user-level rules (prompt section)
+  journal/daily/<date>.md    cross-project journal
+  journal/weekly/<week>.md
+  reminders/reminders.jsonl
+  handoffs/<workspaceKey>/   multi-segment handoff notes
+  imports/                   pending cross-tool imports (review before use)
+  _meta/                     activation / write / distill audit logs, trash
+
+<project>/.dsh-memory/
+  rules.md                   project rules (prompt section)
+  notes/<topic>.md           project notes (recall candidates)
+  journal/daily|weekly/      project journal
+  index/                     derived cache, safe to delete
+```
+
+## Commands
+
+| Command | Purpose |
+|---|---|
+| `/memory` | Status: active roots, entry counts, last recall |
+| `/memory why` | Score breakdown of the most recent recall |
+| `/memory audit [id]` | Entry list with support and last-activation time |
+| `/memory forget <id>` | Soft-delete into `_meta/trash` |
+
+## Tools
+
+| Tool | Purpose |
+|---|---|
+| `memory_search` | Search stored entries or session history |
+| `memory_write` | Record a fact explicitly (runs the full write gate) |
+| `memory_audit` | Inspect one entry's evidence chain and score history |
+
+## Known limits
+
+- Recall uses lexical scoring (CJK bigrams + BM25). Semantically related wording that shares no term is not recalled; the optional embedding path is not implemented yet.
+- Distillation needs a subagent provider (`spawn` by default). Without one it falls back to deterministic extraction of explicit user directives, marked with lower confidence.
+- The write gate rejects anything that looks like a credential instead of redacting it, so a fact pasted together with a key is dropped as a whole.
+- The tab renders one snapshot per open; it does not live-update while the store changes.
+- Each automatic behavior can be turned off in Settings; with `unattended` on, nothing prompts and every failure is silent.

@@ -11,6 +11,7 @@ Proactive, file-based long-term memory for DeepSeek Harness.
 | **Silent distillation** | When a turn ends, a background subagent decides what is worth keeping, groups it by topic, and writes it to the journal. Its judgement never enters your conversation. |
 | **Explainable recall** | Every activation writes a decision record with the full score breakdown, so "why did this come back" is always answerable. |
 | **Deadlines remembered for you** | The distiller also extracts explicit dates and commitments. Each one is scheduled as a one-shot task in the originating session and surfaced again at the next session start if it is due within 24h. |
+| **Long sessions keep their shape** | Near the context limit the Host writes a six-segment handoff note (goal, decisions, state, references, open questions, memory pointers) and tells the model where it is. The note is a file, not a second copy of the history. |
 | **Human-owned** | Two roots only: `~/.dsh-memory` (global) and `<project>/.dsh-memory` (project). `git`, `grep`, an editor, or the file manager is your management UI. |
 
 ## How recall enters the prompt
@@ -20,7 +21,7 @@ Two fixed boundaries, nothing else:
 1. **Stable section** — user and project rules are registered as a prompt section. The text is byte-identical while the content is unchanged, so the provider's prefix cache keeps hitting.
 2. **Tail append** — recalled facts are appended as a `notice`-form message to the messages entering the step. History is never rewritten, and the block always rides the model call the user's own message triggered.
 
-Recall is budgeted: item count, token cost, and a score floor all apply before anything is injected.
+Recall is filtered and budgeted: `minLexical` / `minTopic` / `requireTopicMatch` decide whether an entry counts as a hit at all, `minScore` ranks the hits, and item count plus token cost bound the block. Every floor is a setting, and so are the score weights, layer trust, decay half-lives, situation window, hot-journal horizon, write-gate limits, distillation limits, handoff shape and reminder lookahead. They all live in one table, so the Settings form, the docs and the code cannot drift apart. Dropped candidates record the numbers that ruled them out.
 
 ## Tab
 
@@ -55,6 +56,7 @@ The tab shows the store roots, entry counts by layer, the last recall's score br
 | `/memory why` | Score breakdown of the most recent recall |
 | `/memory audit [id]` | Entry list with support and last-activation time |
 | `/memory reminders` | Open deadlines with their due time |
+| `/memory handoff` | Show the newest handoff note |
 | `/memory forget <id>` | Soft-delete into `_meta/trash` |
 
 ## Tools
@@ -66,6 +68,7 @@ The tab shows the store roots, entry counts by layer, the last recall's score br
 | `memory_audit` | Inspect one entry's evidence chain and score history |
 | `reminder_list` | List remembered deadlines with due time and status |
 | `reminder_update` | Close or dismiss a deadline |
+| `memory_search(scope:"handoff")` | Re-read this session's latest handoff note |
 
 ## Known limits
 

@@ -262,6 +262,8 @@ turn/end(completed)
 - **注入**：B 层尾部注入「交接笔记第 N 段 + 如何检索归档」，与内置 `compaction` **并存不替代**（`astra.mode: coexist | prefer`）。
 - **全量归档可搜**：`memory_search(scope:"logs")` → `ctx.sessionQuery.searchEvents()`，命中返回 `sessionId + seq`，模型可再 `readEvent` 取原文。可选把冷会话导出成 `archive/<wsKey>/<sessionId>.md` 便于 `grep` 与迁移。
 
+**已实现（M4）**：`lib/handoff.js` 生成六段纯函数文本（每段恒定出现，空的写「无」）；`lib/astra.js` 按 `handoffs/<wsKey>/<sessionId>/seg-NN.md` 原子落盘并审计。注入的是**指针**不是副本——模型只拿到文件名、段号与各段条数，需要细节时用 `memory_search(scope:"handoff")` 或 `/memory handoff` 重新读取，因此不占用上下文、不破坏前缀。触发需要 `ctx.tokenMeter.contextPressure` 实测比值越过阈值，且距上一份笔记已累积真实的压力增量（默认 5% 上下文窗口），避免同一区间反复写。
+
 ### 5.9 多工作区不串线
 
 - `wsKey = sha1(realpath(projectRoot)).slice(0,12)`，**每次读取现算**，绝不缓存「当前工作区」到全局单例。
@@ -287,6 +289,8 @@ turn/end(completed)
 score = 0.30·layerWeight + 0.20·recency + 0.25·lexical(BM25) + 0.15·confidence + 0.05·pinned + 0.05·topicMatch
 ```
 
+**所有行为阈值都在 `lib/tuning.js` 一张表里**：召回门（`minLexical` / `minTopic` / `requireTopicMatch`）、排序权重（`weights`）、层信任度（`layerWeights`）、衰减半衰期（`halfLifeDays`）、情境窗口（`situationMessages` / `situationChars` / `situationFiles`）、热区（`hotDailyDays` / `hotWeeklyWeeks`）、门禁限度（`maxEntryChars` / `minPrintableRatio` / `maxRepetitionRatio` / `duplicateSimilarity` / `repetitionGram` / `repetitionMinChars`）、沉淀限度（`transcriptChars` / `maxFactChars` / `minTurnChars` / `handledTtlMs` / `turnTailEvents`）、交接笔记形状（`itemsPerSegment` / `itemChars` / `recentMessages` / `files` / `minDeltaRatio`）、提醒前瞻（`lookaheadHours` / `leadMinutes`）。代码里不再出现决定行为字面量；Config schema 从同一张表取默认值，所以设置页、文档与实现不会漂移。
+**打分只负责排序，相关性另有一道门，且这道门是可调的**：`recall.minLexical`（BM25 分数下限）、`recall.minTopic`（主题命中下限）、`recall.requireTopicMatch`（是否要求主题词也出现在情境里）、`recall.minScore`（加权总分下限）四项独立生效。前两项决定「算不算命中」，最后一项决定「命中里取哪几个」。被丢弃的候选会连同 `lexical` / `topic` 实际数值一起记入 `dropped`，所以调完参数能从审计里确认是哪一个门槛拦下的。
 **打分只负责排序，相关性另有一道门**：无词面命中且无主题命中的条目直接丢弃（除非 `pinned`），否则「层权重 + 新鲜度 + 置信度」本身就足以让任何一条近期笔记越过阈值。这条是实现时补上的，见 `docs/IMPLEMENTATION.md`。
 
 - **tokenizer**：中文按 2-gram + 词典切分，英文按词干，全小写；查询侧同样处理。

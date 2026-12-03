@@ -223,6 +223,8 @@ turn/end(completed)
    - 前台：`agent/created` 时把 24h 内到期项排进 B 层注入队列 → 会话开场即提醒，无需等待后台。
 4. 时区一律用会话时区（当前 `Asia/Shanghai`），`dueAt` 存 UTC instant + 原始文本。
 
+**已实现（M3）**：正则抽取在子代理失败时仍然运行，子代理在同一次判断里顺带返回 `reminders`，两份合并去重后写入 `~/.dsh-memory/reminders/reminders.jsonl`（一行一条，可手改）。调度只投当次会话（用户要求永不新建会话）；会话开场时把 24 小时内到期的条目经 `pre-step` 尾部注入一次，作为调度之外的兜底。状态 `pending → notified → done|dismissed`，`notified` 只记录已投递，不等于完成。工具 `reminder_list` / `reminder_update`，命令 `/memory reminders`。
+
 ### 5.6 一切皆开关
 
 - **配置面**：全部 `Config` 字段 → DSH 自动投影成设置页表单（无需自建页面）。

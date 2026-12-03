@@ -64,6 +64,8 @@ export const Config = z.object({
     enabled: z.boolean().default(true),
     /** Subagent provider name registered on `ctx.subagents`. */
     provider: z.string().default('spawn'),
+    /** Also ask the distiller for deadlines and commitments in the same call. */
+    extractReminders: z.boolean().default(true),
     /** Cheap model used for the keep/drop judgement; empty keeps the session model. */
     model: z.string().default(''),
     timeoutMs: z.number().step(1).min(1000).max(120000).default(20000),

@@ -50,6 +50,24 @@ design assumed versus what the code does, so the next stage starts from facts.
 
 Two client-side facts worth remembering: the page runs under the `dsh-app://app/` scheme (not http), and client bundle changes need a full restart of the app, while stylesheet-only changes need just a page refresh.
 
+## Why the entry needs its own tests
+
+Every suite in this repo until now tested `lib/*` — pure functions, no Host. None of them
+touched `index.js`, which is the file the loader actually imports and calls. That gap let a
+`require('node:fs')` inside an ES module (`"type": "module"`) ship to a running install:
+the pure suites stayed green while `apply()` threw a ReferenceError on activation and the
+whole plugin produced 404s for every route.
+
+Two guards now cover it, and both were verified against that exact defect:
+
+- `test/module-shape.mjs` — static: no `require`, `module.exports`, `__dirname` in the
+  Host half; every relative import resolves; the entry exports `apply`, `Config`, `inject`.
+- `test/activate.mjs` — dynamic: imports the entry and runs `apply()` against a minimal
+  fake context, so an import-time or activation-time throw fails the suite.
+
+The general rule this exposed: a green suite proves only what it exercises. A plugin
+needs at least one test that performs the same operation the Host performs.
+
 ## Not yet verified
 
 - Behaviour on a second simultaneous workspace (cache keys are written for it, but concurrency is untested).

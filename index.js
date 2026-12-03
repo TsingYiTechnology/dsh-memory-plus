@@ -48,6 +48,18 @@ export const Config = z.object({
     maxTokensPerTurn: z.number().step(1).min(100).max(4000).default(600),
     /** Minimum combined score for an entry to be injected. */
     minScore: z.number().min(0).max(1).default(0.35),
+    /**
+     * Relevance floor: the BM25 score (0..1) an entry needs on its own before it counts
+     * as a hit. Raising this injects fewer, more literal matches; 0 accepts any overlap.
+     */
+    minLexical: z.number().min(0).max(1).default(0),
+    /** Relevance floor for a topic name alone (0..1); 0 accepts any topic overlap. */
+    minTopic: z.number().min(0).max(1).default(0),
+    /**
+     * Extra strictness: require the entry's topic wording to appear in the situation even
+     * when the fact itself matches lexically. Off by default.
+     */
+    requireTopicMatch: z.boolean().default(false),
     /** Turns an already-injected entry stays out of the next block. */
     dedupeWindowTurns: z.number().step(1).min(0).max(100).default(8),
     layers: z

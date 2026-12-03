@@ -289,6 +289,7 @@ turn/end(completed)
 score = 0.30·layerWeight + 0.20·recency + 0.25·lexical(BM25) + 0.15·confidence + 0.05·pinned + 0.05·topicMatch
 ```
 
+**打分只负责排序，相关性另有一道门，且这道门是可调的**：`recall.minLexical`（BM25 分数下限）、`recall.minTopic`（主题命中下限）、`recall.requireTopicMatch`（是否要求主题词也出现在情境里）、`recall.minScore`（加权总分下限）四项独立生效。前两项决定「算不算命中」，最后一项决定「命中里取哪几个」。被丢弃的候选会连同 `lexical` / `topic` 实际数值一起记入 `dropped`，所以调完参数能从审计里确认是哪一个门槛拦下的。
 **打分只负责排序，相关性另有一道门**：无词面命中且无主题命中的条目直接丢弃（除非 `pinned`），否则「层权重 + 新鲜度 + 置信度」本身就足以让任何一条近期笔记越过阈值。这条是实现时补上的，见 `docs/IMPLEMENTATION.md`。
 
 - **tokenizer**：中文按 2-gram + 词典切分，英文按词干，全小写；查询侧同样处理。

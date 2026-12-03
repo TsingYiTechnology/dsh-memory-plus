@@ -122,6 +122,15 @@ try {
     assert.deepEqual(topic.evidence, ['memory'])
   })
 
+  await test('a single shared generic word does not relate two workspaces', async () => {
+    // Measured false positive: a 3-key project shared only "验证" with two unrelated
+    // projects and, measured against so small a set, scored above the weight gate.
+    const tiny = { wsKey: 'ws_tiny', projectBase: 'C:/p/tiny', name: 'tiny', keys: ['term:验证'] }
+    const rich = { wsKey: 'ws_rich', projectBase: 'C:/p/rich', name: 'rich', keys: ['term:验证', 'file:lib/store.js', 'sym:makeFactId', 'cmd:pnpm -r build'] }
+    const relations = workspaceRelations([tiny, rich])
+    assert.equal(relations.filter((relation) => relation.kind === 'SHARES_STACK').length, 0, JSON.stringify(relations))
+  })
+
   await test('a workspace naming another dependency is DEPENDS_ON', async () => {
     const a = { wsKey: 'ws_a', projectBase: 'C:/p/a', name: 'app', keys: ['pkg:dsh-memory-plus', 'file:main.js'] }
     const b = { wsKey: 'ws_b', projectBase: 'C:/p/b', name: 'dsh-memory-plus', keys: ['file:lib/store.js'] }

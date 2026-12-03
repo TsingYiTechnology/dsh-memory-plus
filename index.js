@@ -285,7 +285,27 @@ export const Config = z.object({
  * or unloading the plugin removes all listeners and timers.
  */
 export function apply(ctx, config) {
-  if (config.enabled === false) return
+  // Leave a trace on disk before anything can fail: when the view reports 404s, the
+  // first question is whether apply() ran at all, and a log line in the Host's console
+  // is not reachable from here.
+  const mark = (stage) => {
+    try {
+      const { appendFileSync, mkdirSync } = require('node:fs')
+      const { homedir } = require('node:os')
+      const { join } = require('node:path')
+      const dir = join(homedir(), '.dsh-memory', '_meta')
+      mkdirSync(dir, { recursive: true })
+      appendFileSync(join(dir, 'activation.log'), `${new Date().toISOString()} ${stage}\n`, 'utf8')
+    } catch {
+      // A diagnostic must never be the reason activation fails.
+    }
+  }
+  mark('apply:enter')
+  if (config.enabled === false) {
+    mark('apply:disabled')
+    return
+  }
   const engine = new MemoryEngine(ctx, config)
   ctx.effect(() => engine.start())
+  mark('apply:exit')
 }

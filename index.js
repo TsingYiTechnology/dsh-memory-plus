@@ -6,6 +6,9 @@
  * See docs/ARCHITECTURE.md and docs/DETAIL.md.
  */
 import z from '@deepseek-ai/schemastery'
+import { appendFileSync, mkdirSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { MemoryEngine } from './lib/engine.js'
 import {
   DISTILL_LIMITS,
@@ -286,13 +289,11 @@ export const Config = z.object({
  */
 export function apply(ctx, config) {
   // Leave a trace on disk before anything can fail: when the view reports 404s, the
-  // first question is whether apply() ran at all, and a log line in the Host's console
-  // is not reachable from here.
+  // first question is whether apply() ran at all, and the Host's console is not
+  // reachable from here. Static imports only — this file is an ES module, so `require`
+  // would throw a ReferenceError and take the whole plugin down with it.
   const mark = (stage) => {
     try {
-      const { appendFileSync, mkdirSync } = require('node:fs')
-      const { homedir } = require('node:os')
-      const { join } = require('node:path')
       const dir = join(homedir(), '.dsh-memory', '_meta')
       mkdirSync(dir, { recursive: true })
       appendFileSync(join(dir, 'activation.log'), `${new Date().toISOString()} ${stage}\n`, 'utf8')

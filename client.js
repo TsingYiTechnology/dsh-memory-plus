@@ -115,7 +115,7 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         if (typeof document === 'undefined' || document.getElementById(STYLE_ID)) return undefined
         let cancelled = false
-        fetch(apiUrl(STYLE_ROUTE), { credentials: 'same-origin', headers: { accept: 'text/css' } })
+        fetch(apiUrl(STYLE_ROUTE), { credentials: 'include', headers: { accept: 'text/css' } })
           .then((response) => (response.ok ? response.text() : null))
           .then((css) => {
             if (cancelled || !css || document.getElementById(STYLE_ID)) return
@@ -398,7 +398,7 @@ window.__ModuleLoader__.load({
       const [flash, setFlash] = useState(null)
 
       const load = useCallback(() => {
-        fetch(apiUrl(SETTINGS_ROUTE), { credentials: 'same-origin', headers: { accept: 'application/json' } })
+        fetch(apiUrl(SETTINGS_ROUTE), { credentials: 'include', headers: { accept: 'application/json' } })
           .then((response) => (response.ok ? response.json() : Promise.reject(new Error('HTTP ' + response.status))))
           .then((payload) => setState({ phase: 'ready', groups: payload.groups ?? [], error: null }))
           .catch((error) => setState({ phase: 'error', groups: [], error: String(error.message ?? error) }))
@@ -411,7 +411,7 @@ window.__ModuleLoader__.load({
         setBusy((prev) => ({ ...prev, [item.key]: true }))
         fetch(apiUrl(SETTINGS_ROUTE), {
           method: 'POST',
-          credentials: 'same-origin',
+          credentials: 'include',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ key: item.key, value: raw }),
         })
@@ -502,7 +502,7 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         const controller = new AbortController()
         const query = sessionId ? `?session=${encodeURIComponent(sessionId)}` : ''
-        fetch(apiUrl(ROUTE) + query, { signal: controller.signal, headers: { accept: 'application/json' }, credentials: 'same-origin' })
+        fetch(apiUrl(ROUTE) + query, { signal: controller.signal, headers: { accept: 'application/json' }, credentials: 'include' })
           .then((response) => (response.ok ? response.json() : Promise.reject(new Error(`HTTP ${response.status}`))))
           .then((data) => setState({ phase: 'ready', data, error: null }))
           .catch((error) => {

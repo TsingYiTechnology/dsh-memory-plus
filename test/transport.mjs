@@ -1,0 +1,92 @@
+/**
+ * Transport tests for the view's own routes.
+ *
+ * The page is served from an application origin (`dsh-app://app/`) while the listener is
+ * plain HTTP, so every request the view makes is cross-origin. The shared `/api` carrier
+ * adds no CORS headers, and the browser reports the rejection as `Failed to fetch` with no
+ * status — which is exactly how this bug reached the user.
+ *
+ * Static checks: the engine builds `Response` objects deep inside fetch handlers, so the
+ * rule is asserted on the source shape rather than by mocking the whole Host.
+ */
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+
+let passed = 0
+const failures = []
+function test(name, fn) {
+  try {
+    fn()
+    passed += 1
+    console.log(`ok   ${name}`)
+  } catch (error) {
+    failures.push({ name, error })
+    console.log(`FAIL ${name}: ${error.message}`)
+  }
+}
+
+const engine = readFileSync('lib/engine.js', 'utf8')
+const client = readFileSync('client.js', 'utf8')
+
+/** The helper body, from its signature to the end of the method. */
+function corsHelper() {
+  const start = engine.indexOf('#corsEcho(request, response) {')
+  assert.ok(start >= 0, 'corsEcho must exist')
+  const end = engine.indexOf('\n  }\n', start)
+  return engine.slice(start, end)
+}
+
+test('the CORS helper echoes the request origin and allows credentials', () => {
+  const body = corsHelper()
+  assert.match(body, /access-control-allow-origin/)
+  assert.match(body, /access-control-allow-credentials/)
+  assert.match(body, /Vary|vary/)
+  assert.match(body, /origin/, 'the origin is read from the request')
+})
+
+test('every route response goes through the helper or a reply built from it', () => {
+  // `reply(...)` is defined inside the settings writer as a corsEcho wrapper, so a call to
+  // it is already covered. Anything else must be wrapped explicitly.
+  const offenders = []
+  for (const match of engine.matchAll(/return (new Response\(|reply\()/g)) {
+    const line = engine.slice(match.index, engine.indexOf('\n', match.index))
+    const isInsideHelper = engine.lastIndexOf('#corsEcho(request, response) {', match.index) > engine.lastIndexOf('\n  }\n', match.index)
+    if (isInsideHelper) continue
+    if (match[1] === 'reply(') {
+      // Allowed only when `reply` was declared from corsEcho.
+      assert.match(
+        engine,
+        /const reply = \(status, body\) => this\.#corsEcho\(request,/,
+        'reply must be declared as a corsEcho wrapper',
+      )
+      continue
+    }
+    const before = engine.slice(Math.max(0, match.index - 80), match.index)
+    if (!before.includes('corsEcho(request')) offenders.push(line.trim())
+  }
+  assert.deepEqual(offenders, [], `unwrapped responses: ${offenders.join(' | ')}`)
+})
+
+test('every registered route handler accepts the request', () => {
+  const handlers = [...engine.matchAll(/fetch: async \(([^)]*)\) =>/g)].map((match) => match[1].trim())
+  assert.ok(handlers.length >= 4, 'several routes are registered')
+  for (const params of handlers) {
+    assert.ok(params.length > 0, 'a route handler without a request parameter cannot do CORS')
+  }
+})
+
+test('the client sends credentials so the echo is meaningful', () => {
+  assert.ok(client.includes("credentials: 'include'"), 'cross-origin requests must include credentials')
+  assert.ok(!/credentials: 'same-origin'/.test(client), 'same-origin credentials never reach a cross-origin route')
+})
+
+test('the client never falls back to a portless loopback origin', () => {
+  assert.ok(!/'http:\/\/127\.0\.0\.1'/.test(client), 'a portless loopback means port 80')
+  assert.match(client, /hasUsablePort/, 'origins without an explicit port are rejected')
+})
+
+console.log(`\n${passed} passed, ${failures.length} failed`)
+if (failures.length > 0) {
+  for (const failure of failures) console.error(failure.error)
+  process.exitCode = 1
+}

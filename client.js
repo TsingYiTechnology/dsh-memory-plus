@@ -16,10 +16,61 @@ window.__ModuleLoader__.load({
     const h = React.createElement
     const { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } = React
 
-    const ROUTE = 'api/memory-plus.overview'
-    const STYLE_ROUTE = 'api/memory-plus.style'
+    const ROUTE = 'memory-plus.overview'
+    const STYLE_ROUTE = 'memory-plus.style'
     const STYLE_ID = 'gy-memory-plus-style'
     const TAB_ROW_SELECTOR = '[data-conversation-tabs]'
+
+    /**
+     * Absolute URL for one Host route.
+     *
+     * The page can be served from an application origin (`dsh-app://app/`) that is not the
+     * HTTP listener owning `/api`, so a relative fetch never reaches the server. The base
+     * comes from, in order:
+     *   1. the origin the Host published into this page,
+     *   2. an explicitly ported loopback origin on the boot payload or the page,
+     *   3. the host and port of the page's own WebSocket, which the app protocol does use.
+     *
+     * A portless `http://127.0.0.1` is rejected on purpose: it means port 80, which is how
+     * this page ended up with ERR_CONNECTION_REFUSED against a listener on another port.
+     */
+    function hasUsablePort(value) {
+      try {
+        const url = new URL(value)
+        return /^https?:$/.test(url.protocol) && url.port !== ''
+      } catch {
+        return false
+      }
+    }
+
+    function socketOrigin() {
+      try {
+        const ws = window.__GY_WS__ || window.__DSH_WS__
+        if (ws && typeof ws.url === 'string') {
+          const url = new URL(ws.url)
+          if (url.port) return `${url.protocol === 'wss:' ? 'https' : 'http'}://${url.hostname}:${url.port}`
+        }
+      } catch {
+        // Fall through to the remaining candidates.
+      }
+      return undefined
+    }
+
+    function apiUrl(path) {
+      const boot = typeof window !== 'undefined' ? window.__DSH_BOOT__ : undefined
+      const published = typeof window !== 'undefined' ? window.__GY_MEMORY_API_ORIGIN__ : undefined
+      const candidates = [
+        published,
+        boot && (boot.origin ?? boot.apiOrigin ?? boot.baseUrl),
+        typeof location !== 'undefined' ? location.origin : undefined,
+        socketOrigin(),
+        boot && boot.url,
+      ].filter(hasUsablePort)
+      if (candidates.length === 0) {
+        throw new Error('memory-plus: no HTTP origin with a port for the API channel')
+      }
+      return new URL(`/api/${path}`, candidates[0]).toString()
+    }
 
     const LAYER_LABEL = {
       'user-rule': '用户规则',
@@ -42,7 +93,7 @@ window.__ModuleLoader__.load({
       { id: 'distill', label: '沉淀', title: '沉淀', sub: '每轮对话结束后由子代理写入的结果' },
       { id: 'settings', label: '参数', title: '参数', sub: '所有阈值与开关都在这里调整，保存后立即生效' },
     ]
-    const SETTINGS_ROUTE = 'api/memory-plus.settings'
+    const SETTINGS_ROUTE = 'memory-plus.settings'
 
     function shortDate(value) {
       if (!value) return ''
@@ -64,7 +115,7 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         if (typeof document === 'undefined' || document.getElementById(STYLE_ID)) return undefined
         let cancelled = false
-        fetch(STYLE_ROUTE, { credentials: 'same-origin', headers: { accept: 'text/css' } })
+        fetch(apiUrl(STYLE_ROUTE), { credentials: 'same-origin', headers: { accept: 'text/css' } })
           .then((response) => (response.ok ? response.text() : null))
           .then((css) => {
             if (cancelled || !css || document.getElementById(STYLE_ID)) return
@@ -347,7 +398,7 @@ window.__ModuleLoader__.load({
       const [flash, setFlash] = useState(null)
 
       const load = useCallback(() => {
-        fetch(SETTINGS_ROUTE, { credentials: 'same-origin', headers: { accept: 'application/json' } })
+        fetch(apiUrl(SETTINGS_ROUTE), { credentials: 'same-origin', headers: { accept: 'application/json' } })
           .then((response) => (response.ok ? response.json() : Promise.reject(new Error('HTTP ' + response.status))))
           .then((payload) => setState({ phase: 'ready', groups: payload.groups ?? [], error: null }))
           .catch((error) => setState({ phase: 'error', groups: [], error: String(error.message ?? error) }))
@@ -358,7 +409,7 @@ window.__ModuleLoader__.load({
       const save = useCallback((item) => {
         const raw = Object.prototype.hasOwnProperty.call(draft, item.key) ? draft[item.key] : item.value
         setBusy((prev) => ({ ...prev, [item.key]: true }))
-        fetch(SETTINGS_ROUTE, {
+        fetch(apiUrl(SETTINGS_ROUTE), {
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'content-type': 'application/json' },
@@ -450,8 +501,8 @@ window.__ModuleLoader__.load({
 
       useEffect(() => {
         const controller = new AbortController()
-        const url = sessionId ? `${ROUTE}?session=${encodeURIComponent(sessionId)}` : ROUTE
-        fetch(url, { signal: controller.signal, headers: { accept: 'application/json' }, credentials: 'same-origin' })
+        const query = sessionId ? `?session=${encodeURIComponent(sessionId)}` : ''
+        fetch(apiUrl(ROUTE) + query, { signal: controller.signal, headers: { accept: 'application/json' }, credentials: 'same-origin' })
           .then((response) => (response.ok ? response.json() : Promise.reject(new Error(`HTTP ${response.status}`))))
           .then((data) => setState({ phase: 'ready', data, error: null }))
           .catch((error) => {

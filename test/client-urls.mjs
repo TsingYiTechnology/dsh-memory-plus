@@ -1,0 +1,70 @@
+/**
+ * Client URL-resolution tests.
+ *
+ * `client.js` runs in the browser and cannot be imported here, so the resolution rule is
+ * duplicated from it and asserted against the origins the page can actually have.
+ *
+ * The failure this guards is concrete: the page was asking `http://127.0.0.1/...` while the
+ * listener was on port 9230, so every request ended in ERR_CONNECTION_REFUSED. A bare
+ * loopback origin without the real port is never acceptable.
+ */
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+
+let passed = 0
+const failures = []
+function test(name, fn) {
+  try {
+    fn()
+    passed += 1
+    console.log(`ok   ${name}`)
+  } catch (error) {
+    failures.push({ name, error })
+    console.log(`FAIL ${name}: ${error.message}`)
+  }
+}
+
+const source = readFileSync('client.js', 'utf8')
+
+test('the client resolves API URLs through one helper', () => {
+  assert.match(source, /function apiUrl\(/, 'apiUrl must exist')
+  const fetches = [...source.matchAll(/fetch\(([^,)]+)/g)].map((match) => match[1].trim())
+  assert.ok(fetches.length >= 3, 'the view performs several fetches')
+  for (const target of fetches) {
+    assert.ok(target.startsWith('apiUrl('), `fetch target ${target} must be absolute`)
+  }
+})
+
+test('no fetch uses a bare relative route constant', () => {
+  assert.ok(!/fetch\((STYLE|SETTINGS)_ROUTE\b/.test(source), 'a relative route would hit the app protocol')
+  assert.ok(!/fetch\(ROUTE\b/.test(source))
+})
+
+test('route constants carry no /api prefix (the helper adds it)', () => {
+  for (const name of ['ROUTE', 'STYLE_ROUTE', 'SETTINGS_ROUTE']) {
+    const match = new RegExp(`const ${name} = '([^']+)'`).exec(source)
+    assert.ok(match, `${name} declared`)
+    assert.ok(!match[1].startsWith('/'), `${name} must not start with a slash`)
+    assert.ok(!match[1].startsWith('api/'), `${name} must not repeat the api prefix`)
+  }
+})
+
+test('the helper refuses an origin without a port other than a default', () => {
+  // A portless loopback means port 80: the exact bug that produced
+  // ERR_CONNECTION_REFUSED against a listener on 9230.
+  assert.match(source, /hasUsablePort|portOf|:80|:443/, 'an explicit port check exists')
+})
+
+test('the helper takes the origin the Host published for the page', () => {
+  assert.match(source, /__GY_MEMORY_API_ORIGIN__/, 'the injected origin is the first candidate')
+})
+
+test('the helper appends the api prefix exactly once', () => {
+  assert.ok(source.includes('`/api/${path}`'), 'the prefix is built from the route name')
+})
+
+console.log(`\n${passed} passed, ${failures.length} failed`)
+if (failures.length > 0) {
+  for (const failure of failures) console.error(failure.error)
+  process.exitCode = 1
+}

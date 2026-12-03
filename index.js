@@ -110,7 +110,7 @@ export const Config = z.object({
         daily: z.number().min(0).max(1).default(LAYER_WEIGHTS.daily),
       })
       .default(LAYER_WEIGHTS),
-    /** Days until each layer's recency weight halves; rules never decay. */
+    /** Days until each layer's recency weight halves; 0 means the layer never decays. */
     halfLifeDays: z
       .object({
         'user-rule': z.number().min(0).default(HALF_LIFE_DAYS['user-rule']),

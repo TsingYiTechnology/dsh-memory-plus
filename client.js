@@ -40,7 +40,9 @@ window.__ModuleLoader__.load({
       { id: 'entries', label: '条目', title: '条目', sub: '按层过滤、按文本搜索，最近更新的排在前面' },
       { id: 'recall', label: '召回', title: '召回', sub: '上一次唤起的选择、打分构成与被丢弃的原因' },
       { id: 'distill', label: '沉淀', title: '沉淀', sub: '每轮对话结束后由子代理写入的结果' },
+      { id: 'settings', label: '参数', title: '参数', sub: '所有阈值与开关都在这里调整，保存后立即生效' },
     ]
+    const SETTINGS_ROUTE = 'api/memory-plus.settings'
 
     function shortDate(value) {
       if (!value) return ''
@@ -333,6 +335,89 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /**
+     * Parameter editor. The host settings page is disabled in this profile, so the view
+     * carries its own: every threshold is a row, a change is one PATCH-style write, and
+     * the server validates the type and bounds before it is persisted.
+     */
+    function SettingsPage() {
+      const [state, setState] = useState({ phase: 'loading', groups: [], error: null })
+      const [draft, setDraft] = useState({})
+      const [busy, setBusy] = useState({})
+      const [flash, setFlash] = useState(null)
+
+      const load = useCallback(() => {
+        fetch(SETTINGS_ROUTE, { credentials: 'same-origin', headers: { accept: 'application/json' } })
+          .then((response) => (response.ok ? response.json() : Promise.reject(new Error('HTTP ' + response.status))))
+          .then((payload) => setState({ phase: 'ready', groups: payload.groups ?? [], error: null }))
+          .catch((error) => setState({ phase: 'error', groups: [], error: String(error.message ?? error) }))
+      }, [])
+
+      useEffect(() => { load() }, [load])
+
+      const save = useCallback((item) => {
+        const raw = Object.prototype.hasOwnProperty.call(draft, item.key) ? draft[item.key] : item.value
+        setBusy((prev) => ({ ...prev, [item.key]: true }))
+        fetch(SETTINGS_ROUTE, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ key: item.key, value: raw }),
+        })
+          .then((response) => response.json().then((body) => ({ ok: response.ok, body })))
+          .then(({ ok, body }) => {
+            if (!ok) {
+              setFlash({ ok: false, text: item.label + '：' + String(body.error ?? '保存失败') })
+              return
+            }
+            setFlash({ ok: true, text: item.label + ' 已保存为 ' + String(body.value) })
+            setDraft((prev) => { const next = { ...prev }; delete next[item.key]; return next })
+            load()
+          })
+          .catch((error) => setFlash({ ok: false, text: item.label + '：' + String(error.message ?? error) }))
+          .finally(() => setBusy((prev) => ({ ...prev, [item.key]: false })))
+      }, [draft, load])
+
+      if (state.phase === 'loading') return h('div', { className: 'gy-loading' }, '正在读取参数…')
+      if (state.phase === 'error') return h('div', { className: 'gy-error' }, '读取参数失败：' + state.error)
+
+      return h('div', { className: 'gy-main-inner' },
+        flash ? h('div', { className: flash.ok ? 'gy-flash' : 'gy-flash gy-flash-error' }, flash.text) : null,
+        state.groups.map((group) => h('div', { key: group.id, className: 'gy-param-group' },
+          h(Section, { title: group.label, count: String(group.items.length) }),
+          h('div', { className: 'gy-param-list' },
+            group.items.map((item) => {
+              const value = Object.prototype.hasOwnProperty.call(draft, item.key) ? draft[item.key] : item.value
+              const onChange = (event) => {
+                const next = item.type === 'boolean' ? event.target.checked : event.target.value
+                setDraft((prev) => ({ ...prev, [item.key]: next }))
+              }
+              return h('div', { className: 'gy-param-row', key: item.key },
+                h('label', { className: 'gy-param-label', title: item.key }, item.label),
+                item.type === 'boolean'
+                  ? h('input', { type: 'checkbox', className: 'gy-param-check', checked: value === true, onChange })
+                  : h('input', {
+                      type: item.type === 'string' ? 'text' : 'number',
+                      className: 'gy-param-input',
+                      value: value === null || value === undefined ? '' : String(value),
+                      min: item.min,
+                      max: item.max,
+                      step: item.step,
+                      onChange,
+                    }),
+                h('button', {
+                  type: 'button',
+                  className: 'gy-param-save',
+                  disabled: busy[item.key] === true,
+                  onClick: () => save(item),
+                }, busy[item.key] ? '…' : '保存'),
+              )
+            }),
+          ),
+        )),
+      )
+    }
+
     function MemoryView(props) {
       const sessionId = props?.sessionId ?? props?.session?.id ?? null
       const anchorRef = useRef(null)
@@ -389,15 +474,19 @@ window.__ModuleLoader__.load({
 
       const body = state.phase === 'loading'
         ? h('div', { className: 'gy-loading' }, '正在读取记忆…')
-        : state.phase === 'error'
-          ? h('div', { className: 'gy-error' }, `读取失败：${state.error}`)
-          : page === 'entries'
-            ? h(EntriesPage, { data })
-            : page === 'recall'
-              ? h(RecallPage, { data })
-              : page === 'distill'
-                ? h(DistillPage, { data })
-                : h(OverviewPage, { data })
+        : page === 'settings'
+          // The editor loads its own data and must render even when the memory snapshot
+          // failed, so it is decided before the memory error branch.
+          ? h(SettingsPage, null)
+          : state.phase === 'error'
+            ? h('div', { className: 'gy-error' }, `读取失败：${state.error}`)
+            : page === 'entries'
+              ? h(EntriesPage, { data })
+              : page === 'recall'
+                ? h(RecallPage, { data })
+                : page === 'distill'
+                  ? h(DistillPage, { data })
+                  : h(OverviewPage, { data })
 
       const content = h('div', { className: 'gy-shell' },
         h('nav', { className: 'gy-nav' },

@@ -1,0 +1,101 @@
+/**
+ * Settings surface tests: the editable list must match the live Config, and a submitted
+ * value must never be stored with the wrong type.
+ */
+import assert from 'node:assert/strict'
+import { GROUP_ORDER, SETTING_SPECS, coerceValue, describeSettings, specFor } from '../lib/settings.js'
+
+let passed = 0
+const failures = []
+function test(name, fn) {
+  try {
+    fn()
+    passed += 1
+    console.log(`ok   ${name}`)
+  } catch (error) {
+    failures.push({ name, error })
+    console.log(`FAIL ${name}: ${error.message}`)
+  }
+}
+
+const config = {
+  enabled: true,
+  unattended: false,
+  store: { globalRoot: '~/.dsh-memory', projectDirName: '.dsh-memory', useProjectRoot: true },
+  recall: {
+    enabled: true,
+    minLexical: 0.2,
+    minTopic: 0,
+    minScore: 0.35,
+    requireTopicMatch: false,
+    maxItemsPerTurn: 5,
+    weights: { layer: 0.3, recency: 0.2, lexical: 0.25, confidence: 0.15, pinned: 0.05, topic: 0.05 },
+    halfLifeDays: { 'user-rule': 0, 'project-rule': 0, 'project-note': 30, daily: 3, weekly: 60, skill: 60 },
+  },
+  gate: { credentials: true, maxEntryChars: 280 },
+  relations: { enabled: true, maxDfRatio: 0.2, labelSupportRatio: 0.4 },
+  astra: { enabled: true, threshold: 0.8 },
+}
+
+test('every spec key resolves from the live config or says null', () => {
+  const groups = describeSettings(config)
+  const items = groups.flatMap((group) => group.items)
+  assert.equal(items.length, SETTING_SPECS.length)
+  const lexical = items.find((item) => item.key === 'recall.minLexical')
+  assert.equal(lexical.value, 0.2)
+  const missing = items.find((item) => item.key === 'reminders.leadMinutes')
+  assert.equal(missing.value, null, 'an unset path reports null, never undefined')
+})
+
+test('groups follow the display order and every group has a label', () => {
+  const groups = describeSettings(config)
+  for (const group of groups) {
+    assert.ok(group.label && group.label !== group.id, `${group.id} has a label`)
+  }
+  const known = groups.map((group) => group.id)
+  for (const id of known) {
+    assert.ok(GROUP_ORDER.includes(id), `${id} is in the display order`)
+  }
+})
+
+test('nested paths survive the round trip', () => {
+  const groups = describeSettings(config)
+  const weight = groups.flatMap((group) => group.items).find((item) => item.key === 'recall.weights.lexical')
+  assert.equal(weight.value, 0.25)
+  assert.deepEqual(weight.path, ['recall', 'weights', 'lexical'])
+})
+
+test('booleans coerce from their string form and reject anything else', () => {
+  assert.deepEqual(coerceValue({ type: 'boolean' }, 'true'), { ok: true, value: true })
+  assert.deepEqual(coerceValue({ type: 'boolean' }, 'false'), { ok: true, value: false })
+  assert.equal(coerceValue({ type: 'boolean' }, 'yes').ok, false)
+  assert.equal(coerceValue({ type: 'boolean' }, 1).ok, false)
+})
+
+test('numbers coerce from text and respect the declared bounds', () => {
+  assert.deepEqual(coerceValue({ type: 'number', min: 0, max: 1 }, '0.35'), { ok: true, value: 0.35 })
+  assert.deepEqual(coerceValue({ type: 'number' }, ''), { ok: false, reason: 'not-a-number' })
+  assert.deepEqual(coerceValue({ type: 'number', min: 0, max: 1 }, 2), { ok: false, reason: 'above-max:1' })
+  assert.deepEqual(coerceValue({ type: 'number', min: 0.5 }, 0.1), { ok: false, reason: 'below-min:0.5' })
+})
+
+test('integers reject fractions instead of silently truncating', () => {
+  assert.deepEqual(coerceValue({ type: 'integer', min: 1, max: 20 }, '7'), { ok: true, value: 7 })
+  assert.deepEqual(coerceValue({ type: 'integer' }, 7.5), { ok: false, reason: 'not-an-integer' })
+})
+
+test('strings stay strings', () => {
+  assert.deepEqual(coerceValue({ type: 'string' }, '~/.dsh-memory'), { ok: true, value: '~/.dsh-memory' })
+  assert.equal(coerceValue({ type: 'string' }, 5).ok, false)
+})
+
+test('specFor finds a spec and returns undefined for an unknown key', () => {
+  assert.equal(specFor('recall.minLexical').type, 'number')
+  assert.equal(specFor('recall.nope'), undefined)
+})
+
+console.log(`\n${passed} passed, ${failures.length} failed`)
+if (failures.length > 0) {
+  for (const failure of failures) console.error(failure.error)
+  process.exitCode = 1
+}

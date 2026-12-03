@@ -128,7 +128,7 @@ window.__ModuleLoader__.load({
             label: '最近召回',
             value: activation ? `${chosen.length} 条` : '—',
             hint: activation
-              ? `第 ${activation.turn} 轮 · ${activation.budgetUsed ?? 0}/${activation.budgetMax ?? 0} tokens · ${activation.elapsedMs ?? 0} ms`
+              ? `第 ${activation.turn} 轮 · ${activation.budgetUsed ?? 0}/${activation.budgetMax ?? 0} chars · ${activation.elapsedMs ?? 0} ms`
               : '尚未发生',
           }),
           h(Card, {
@@ -147,7 +147,7 @@ window.__ModuleLoader__.load({
           h('dt', null, '工作区'),
           h('dd', { className: 'gy-mono' }, data.roots?.wsKey ?? ''),
           h('dt', null, '召回预算'),
-          h('dd', null, `${data.settings?.maxItemsPerTurn ?? 5} 条 / ${data.settings?.maxTokensPerTurn ?? 600} tokens · 阈值 ${data.settings?.minScore ?? 0.35}`),
+          h('dd', null, `${data.settings?.maxItemsPerTurn ?? 5} 条 / ${data.settings?.maxTokensPerTurn ?? 600} chars · 阈值 ${data.settings?.minScore ?? 0.35}`),
           h('dt', null, '沉淀模型'),
           h('dd', null, `${data.settings?.distillProvider ?? 'spawn'} · ${data.settings?.distillModel ?? ''}`),
         ),

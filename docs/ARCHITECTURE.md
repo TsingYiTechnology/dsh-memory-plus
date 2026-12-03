@@ -11,7 +11,7 @@
 1. **记忆是文件，不是数据库。** 全部落盘为可直接阅读、`grep`、`git` 的 Markdown/JSONL。DSH 侧只持有**派生缓存**（索引、投影），删掉缓存不丢任何信息。这是「记忆属于你」和「可携带」的物理保证。
 2. **注入位置决定缓存成本。** 稳定的规则进系统提示段；每轮变化的召回内容只在 `agent/pre-step` 里**追加到本 step 消息列表尾部**，历史前缀一个字节都不改。
 3. **插件计算，框架驱动。** 派生状态用 `ctx.sessionProjections` 的纯 `apply(state, event)` 单元，不订阅 `session/event` 重扫全量。
-4. **零指令，但可关闭。** 每个自动行为都有独立开关与 token 预算；`unattended` 打开后所有自动行为不产生任何可见 UI。
+4. **零指令，但可关闭。** 每个自动行为都有独立开关与字符预算；`unattended` 打开后所有自动行为不产生任何可见 UI。
 5. **写入即审查。** 所有写入（模型写的、导入的、子代理写的）经过同一道门禁；读取路径再跑一次凭证扫描，双保险。
 6. **决策留痕。** 每次唤起、每次写入、每次拦截都有可复核的结构化记录，不写「AI 觉得该记」这种不可查的话。
 
@@ -62,7 +62,7 @@
 | 边界 | 通道 | 内容 | 稳定性要求 |
 |---|---|---|---|
 | **A 稳定层** | `systemPrompt.section()` | 用户级规则、项目级规则、注入协议说明 | 内容不变则字节不变：**禁止时间戳、随机 id、计数** |
-| **B 动态层** | `agent/pre-step` 尾部追加 | 召回条目、到期提醒、交接笔记、沉淀回执 | 每回合 ≤1 次，硬 token 上限，只追加不改历史 |
+| **B 动态层** | `agent/pre-step` 尾部追加 | 召回条目、到期提醒、交接笔记、沉淀回执 | 每回合 ≤1 次，硬字符上限，只追加不改历史 |
 | **C 工具层** | `ctx.tools.register` | `memory_search` 等按需检索 | 模型主动调用 |
 | **D 人类层** | 命令 + 设置页 + 文件本身 | `/memory …`、开关、直接打开目录 | — |
 
@@ -123,6 +123,16 @@ B 层报文形状（单条 user 消息，纯文本，禁止代码块/裸 JSON）
 
 ### 4.1 条目格式
 
+**事实身份（M3.5 起）**：一条记忆的身份由**归一化后的正文**决定，`fact_id = mem_<hash(normalize(text))>`，与它存在哪个文件无关。归一化会去掉行尾证据注释、折叠空白、统一全半角。
+
+这解决了一个会随使用时间放大的问题：同一事实每写进一个 journal 文件就得到一个新 id，于是召回同一轮重复注入、`support` 永远累计不起来、墓碑删不干净。现在：
+
+- 磁盘上仍是一行一条事实（append-only，可 grep），**读取时按 `fact_id` 归并**；
+- `entry.occurrences` 记录每次出现的 `{path, sessionId, turn, at, confidence, service}`，`support = 出现次数`；
+- 同一文件内多处重复只算**一次**出现，避免伪造证据；
+- `appendJournal` 拒绝把已存在的事实再写一遍（返回到 `duplicates`）；
+- 墓碑兼容：旧的 `hash(path#text)` id 与新的 `fact_id` **任一命中即隐藏**，迁移脚本 `tools/migrate-ids.mjs` 可一次性重写历史 id（带备份、幂等）。
+
 笔记/规则（frontmatter + 正文）：
 
 ```md
@@ -134,10 +144,9 @@ topic: 构建与测试
 created: 2026-11-20T10:22:31+08:00
 updated: 2026-12-01T09:10:00+08:00
 source: distill              # distill | manual | import | reminder | handoff
+provenance: file-extracted   # user-confirmed | tool-returned | file-extracted | llm-inferred | external-untrusted
 confidence: 0.82
-support: 3                   # 跨会话复现次数（技能固化依据）
-sessions: [ses_abc12, ses_def34]
-turns: [12, 13, 4]
+support: 3                   # 由 occurrences 派生（跨文件复现次数），不再读磁盘常量
 tags: [build, pnpm]
 pinned: false
 sensitive: false
@@ -149,11 +158,11 @@ sensitive: false
 
 ```md
 ## 2026-12-02 · 构建与测试
-- 用户要求 CI 增加 Windows 矩阵。 <!-- ev ses_abc12#t12 conf=.80 -->
-- 确认测试用 vitest，不引入 jest。 <!-- ev ses_abc12#t13 conf=.88 support=2 -->
+- 用户要求 CI 增加 Windows 矩阵。 <!-- ev ses=ses_abc12 t=12 conf=0.80 src=user-confirmed -->
+- 确认测试用 vitest，不引入 jest。 <!-- ev ses=ses_abc12 t=13 conf=0.88 src=llm-inferred -->
 ```
 
-行内证据注释是「可审计」的最小单位：任何一行都能追溯到 session + turn；`support` 记录跨会话复现次数。
+行内证据注释是「可审计」的最小单位：任何一行都能追溯到 session + turn；`support` 由读取时的归并结果给出，不再依赖这一行上的常量。`src=` 是来源分级，见 §7。
 
 ---
 
@@ -163,8 +172,8 @@ sensitive: false
 
 - **情境来源**（全部来自 projection，零额外读取）：最近 3 轮用户消息文本、当前 workspaceKey、本轮出现过的文件路径、显式 `@` 引用、本会话已注入历史。
 - **时机**：`agent/pre-step`。只在「本 step 带了真实输入」且「本回合还没召回过」时执行，一次模型调用一次召回；情境优先取本 step 的输入，其次取会话里最近的真实用户消息（**排除自己注入过的块**，否则检索会自我强化）。
-- **预算**：`maxItemsPerTurn`（默认 5）、`maxTokensPerTurn`（默认 600）、`minScore`（默认 0.35）三重约束，先裁剪后注入。
-- **去重**：projection 维护 `injectedIds` LRU（窗口默认 8 轮），同一 `mem_id` 窗口内不重复注入。
+- **预算**：`maxItemsPerTurn`（默认 5）、`maxTokensPerTurn`（默认 600，单位是**字符当量**，见 §12 口径勘误）、`minScore`（默认 0.35）三重约束，先裁剪后注入。
+- **去重**：projection 维护 `injectedIds` LRU（窗口默认 8 轮），同一 `mem_id` 窗口内不重复注入；`recall()` 另有一道文本级去重，同一事实无论来自几个 id 只占一个名额。
 - **关闭**：`recall.enabled = false` → 完全不注册 `pre-step` 监听，零开销。
 
 ### 5.2 多层记忆引擎
@@ -296,16 +305,32 @@ score = 0.30·layerWeight + 0.20·recency + 0.25·lexical(BM25) + 0.15·confiden
 
 | # | 检查 | 判定 |
 |---|---|---|
-| G1 | 编码/乱码 | 控制字符、U+FFFD、私用区、异常 Unicode 区块占比 > 阈值 |
-| G2 | 复读 | 3-gram 重复率 > 0.45；与既有条目 Jaccard > 0.9 → 合并（`support += 1`）而非新增 |
+| G1 | 编码/乱码 | 控制字符、U+FFFD、私用区、孤立 UTF-16 代理（按码点检测，合法的 emoji 代理对不算）、符号占比 > 阈值 |
+| G2 | 复读 | 3-gram 重复率 > 0.45；与**工作区全部活跃条目**的 Jaccard > 0.9 → 判定为重复而非新增 |
 | G3 | 提示词注入 | `<|...|>`、`\n<system`、`ignore previous`、伪 `</memory-recall>`、代码围栏、裸 JSON 对象 |
 | G4 | 脏 token | 模板残留 `{{…}}`、`TODO`、`<your-…>`、`lorem ipsum`、自述元话语（「作为一个 AI 模型」） |
 | G5 | 凭证 | AWS/GitHub/Slack/`sk-`/JWT/PEM/连接串密码/`password=` 等模式；**命中即整条拒绝**（不脱敏保存） |
-| G6 | 形状 | 单条 ≤ 280 字符、无换行、行首必须是自然语言、层总量上限 |
+| G6 | 形状 | 单条 ≤ 280 **码点**、无换行、行首必须是自然语言、层总量上限 |
+
+**来源分级（provenance）**：每条写入都带一个来源等级，决定它的起始 `confidence`，并写进证据注释的 `src=`：
+
+| 等级 | 含义 | 起始 confidence |
+|---|---|---|
+| `user-confirmed` | 用户明确说过；规则兜底抽出的指令也归此类 | 0.95 |
+| `tool-returned` | 工具直接返回的数据 | 0.85 |
+| `file-extracted` | 从文件中提取的内容 | 0.70 |
+| `llm-inferred` | 模型自己的归纳（**未声明的默认值**） | 0.55 |
+| `external-untrusted` | 外部网页等不可信来源 | 0.30 |
+
+同一事实被多处复述时取**最高**等级：用户确认过的事实不会因为后来一次推断复述而降级。注入块每行显示 `src user|tool|file|llm|ext`，让模型能区分「用户说过」与「模型推的」。
+
+**截断按码点**：超过 `maxEntryChars` 时用 `truncateCodePoints` 截断，绝不切开代理对（旧的 `.slice()` 会切出孤立代理，落盘后变成 U+FFFD）。
 
 另有两道**读取侧**检查：召回命中后再跑一次 G5（磁盘可能被外部改动）；导出时再跑一次 G5 + `sensitive` 过滤。
 
 用户可在 `gate.customDenyRegex` 追加自定义正则（只存正则，不存值）。
+
+**蒸馏输入的隔离**：召回块与提醒块是 `role: 'user'` 的 notice 消息。`renderTranscript` 按 `source.kind === 'memory-plus'` 把它们剔除，否则记忆会被当成用户发言再蒸馏一遍、写回记忆，形成自我强化环。剔除数量记在 `_meta/distill.jsonl` 的 `skippedInjected`，可验证而非仅声明。**按来源判定，不按文本前缀**——用户真在讨论 `<memory-recall>` 时不能被误杀。
 
 ---
 
@@ -316,7 +341,7 @@ score = 0.30·layerWeight + 0.20·recency + 0.25·lexical(BM25) + 0.15·confiden
 | 工具 | 作用 |
 |---|---|
 | `memory_search(query, scope?: entry\|logs\|archive, layer?, limit?)` | 检索记忆 / 全量历史 / 交接归档 |
-| `memory_write(layer, topic, facts[], evidence)` | 主动记录（走完整门禁） |
+| `memory_write(layer, topic, facts[], evidence, provenance?)` | 主动记录（走完整门禁，可声明来源等级） |
 | `memory_forget(id \| query)` | 软删除 |
 | `memory_audit(id?)` | 证据链、支撑度、唤起历史、打分分解 |
 | `reminder_add` / `reminder_list` / `reminder_done` | 提醒 CRUD |
@@ -465,9 +490,11 @@ dsh-memory-plus/
 | **M3** 提醒 | 抽取 + schedule + 开场注入 | 「下周三前给我」→ `reminders.jsonl` 出现条目；新会话开场被提醒 |
 | **M4** Astra | 压力阈值 + 6 段交接 + 归档检索 | 压到阈值后 `handoffs/…/seg-01.md` 生成并被注入 |
 | **M5** 携带与治理 | 导入扫描、导出、`/memory review|forget`、向导 UI | 扫 `CLAUDE.md` 出候选；删除可还原 |
-| **M6** 硬化 | 多工作区并发、token 预算、性能、无人值守 | 两个工作区同时跑，缓存与去重互不覆盖 |
+| **M6** 硬化 | 多工作区并发、字符预算、性能、无人值守 | 两个工作区同时跑，缓存与去重互不覆盖 |
 
-**性能红线**：`pre-step` 增加的开销 ≤ 50ms（本地文件 + 内存 BM25，实测一次召回 4ms）；索引重建单文件 ≤ 50ms；每轮额外 token ≤ 600（B 层）+ 900（A 层一次性）。
+**性能红线**：`pre-step` 增加的开销 ≤ 50ms（本地文件 + 内存 BM25，实测一次召回 4ms）；索引重建单文件 ≤ 50ms；每轮额外开销 ≤ 600 字符（B 层，约 600 个汉字）+ 900 字符（A 层一次性）。
+
+> **口径勘误（M3.5）**：此处原写「token」，实际计数由 `textCost` 给出，单位是**字符当量**（1 个汉字 = 1，4 个 ASCII ≈ 1）。真 token 数取决于分词器，无法在插件内确定，因此预算一律按字符计并在 UI 与命令里标为 `chars`。
 
 ---
 

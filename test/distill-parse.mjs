@@ -3,10 +3,12 @@
  * partial output without ever being trusted blindly.
  */
 import assert from 'node:assert/strict'
-import { parseModelOutputForTest, userTextsOfForTest } from '../lib/distill.js'
+import { isInjectedMemoryEvent, parseModelOutputForTest, userTextsOfForTest } from '../lib/distill.js'
 
 const groups = [{ topic: '构建', facts: ['本仓库用 pnpm'] }]
 const reminders = [{ text: '下周三前交周报', dueAt: '2026-12-09T15:59:00.000Z' }]
+// Groups now carry a provenance tier; a reply that omits it is assumed weakest.
+const withProvenance = (list) => list.map((group) => ({ ...group, provenance: 'llm-inferred' }))
 
 let passed = 0
 const failures = []
@@ -23,14 +25,23 @@ function test(name, fn) {
 
 test('plain JSON object', () => {
   const out = parseModelOutputForTest({ groups, reminders })
-  assert.deepEqual(out.groups, groups)
+  assert.deepEqual(out.groups, withProvenance(groups))
   assert.deepEqual(out.reminders, reminders)
+})
+
+test('an undeclared or unknown provenance is downgraded, never trusted', () => {
+  // The model forgetting to declare its source must not look like a user fact.
+  assert.equal(parseModelOutputForTest({ groups }).groups[0].provenance, 'llm-inferred')
+  assert.equal(parseModelOutputForTest({ groups: [{ topic: 't', facts: ['f'], provenance: 'made-up' }] }).groups[0].provenance, 'llm-inferred')
+  // A declared tier is preserved.
+  const declared = parseModelOutputForTest({ groups: [{ topic: 't', facts: ['f'], provenance: 'user-confirmed' }] })
+  assert.equal(declared.groups[0].provenance, 'user-confirmed')
 })
 
 test('JSON wrapped in prose and fences', () => {
   const payload = `好的，结果如下：\n\`\`\`json\n${JSON.stringify({ groups, reminders })}\n\`\`\`\n以上。`
   const out = parseModelOutputForTest(payload)
-  assert.deepEqual(out.groups, groups)
+  assert.deepEqual(out.groups, withProvenance(groups))
   assert.equal(out.reminders.length, 1)
 })
 
@@ -60,6 +71,18 @@ test('injected memory blocks are not treated as user input', () => {
     { type: 'user/message', data: { content: [{ type: 'text', text: '<memory-reminders count="1">y</memory-reminders>' }] } },
   ]
   assert.deepEqual(userTextsOfForTest(events), ['明天下午三点前给我设计稿'])
+})
+
+test('an injected block is recognised by its source, not by its text', () => {
+  // The real shape this plugin injects: role user, source kind memory-plus.
+  const injected = { type: 'user/message', data: { content: [{ type: 'text', text: '任意内容' }], source: { kind: 'memory-plus', form: 'notice' } } }
+  assert.equal(isInjectedMemoryEvent(injected), true)
+  // A user who genuinely discusses the markup must NOT be mistaken for injection.
+  const genuine = { type: 'user/message', data: { content: [{ type: 'text', text: '为什么 <memory-recall> 块要放在尾部？' }] } }
+  assert.equal(isInjectedMemoryEvent(genuine), false)
+  // Nor is a tool result or an assistant message.
+  assert.equal(isInjectedMemoryEvent({ type: 'tool/result', data: { source: { kind: 'tool' } } }), false)
+  assert.equal(isInjectedMemoryEvent({ type: 'user/message', data: { content: [{ type: 'text', text: '普通用户输入' }] } }), false)
 })
 
 console.log(`\n${passed} passed, ${failures.length} failed`)

@@ -184,13 +184,13 @@ export const Config = z.object({
     /** Discover links between memories, topics and workspaces. */
     enabled: z.boolean().default(true),
     /** Max share of facts one key may appear in before it stops linking anything. */
-    maxDfRatio: z.number().min(0.05).max(0.9).default(0.2),
+    maxDfRatio: z.number().min(0.05).max(0.9).default(RELATION_LIMITS.maxDfRatio),
     /** Two memories must share at least this many anchors to become linked. */
-    minSharedKeys: z.number().step(1).min(1).max(10).default(2),
+    minSharedKeys: z.number().step(1).min(1).max(10).default(RELATION_LIMITS.minSharedKeys),
     /** Normalized overlap required before a link is kept. */
-    minEdgeScore: z.number().min(0).max(1).default(0.15),
+    minEdgeScore: z.number().min(0).max(1).default(RELATION_LIMITS.minEdgeScore),
     /** Facts needed for a group of memories to count as a topic. */
-    minCommunitySize: z.number().step(1).min(2).max(20).default(3),
+    minCommunitySize: z.number().step(1).min(2).max(20).default(RELATION_LIMITS.minCommunitySize),
     /** Extra domain terms used as anchors, on top of the built-in dictionary. */
     termDict: z.array(z.string()).default([]),
     /** Inverted buckets larger than this are skipped: one key cannot assert a topic. */

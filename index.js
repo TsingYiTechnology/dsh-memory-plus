@@ -7,6 +7,19 @@
  */
 import z from '@deepseek-ai/schemastery'
 import { MemoryEngine } from './lib/engine.js'
+import {
+  DISTILL_LIMITS,
+  GATE_LIMITS,
+  HALF_LIFE_DAYS,
+  HANDOFF_LIMITS,
+  LAYER_WEIGHTS,
+  RECALL_GATES,
+  RECALL_RANKING,
+  REMINDER_LIMITS,
+  SCORE_WEIGHTS,
+  SITUATION,
+  STORE_HOT,
+} from './lib/tuning.js'
 
 export const name = 'memory-plus'
 
@@ -47,21 +60,66 @@ export const Config = z.object({
     /** Hard character budget for one recall block (1 CJK char = 1, ~4 ASCII = 1). */
     maxTokensPerTurn: z.number().step(1).min(100).max(4000).default(600),
     /** Minimum combined score for an entry to be injected. */
-    minScore: z.number().min(0).max(1).default(0.35),
+    minScore: z.number().min(0).max(1).default(RECALL_RANKING.minScore),
     /**
      * Relevance floor: the BM25 score (0..1) an entry needs on its own before it counts
      * as a hit. Raising this injects fewer, more literal matches; 0 accepts any overlap.
      */
-    minLexical: z.number().min(0).max(1).default(0),
+    minLexical: z.number().min(0).max(1).default(RECALL_GATES.minLexical),
     /** Relevance floor for a topic name alone (0..1); 0 accepts any topic overlap. */
-    minTopic: z.number().min(0).max(1).default(0),
+    minTopic: z.number().min(0).max(1).default(RECALL_GATES.minTopic),
     /**
      * Extra strictness: require the entry's topic wording to appear in the situation even
      * when the fact itself matches lexically. Off by default.
      */
-    requireTopicMatch: z.boolean().default(false),
+    requireTopicMatch: z.boolean().default(RECALL_GATES.requireTopicMatch),
     /** Turns an already-injected entry stays out of the next block. */
     dedupeWindowTurns: z.number().step(1).min(0).max(100).default(8),
+    /** Recent user messages folded into the situation that drives recall. */
+    situationMessages: z.number().step(1).min(1).max(20).default(SITUATION.messages),
+    /** Characters of situation text kept, from the tail. */
+    situationChars: z.number().step(1).min(200).max(20000).default(SITUATION.chars),
+    /** File paths lifted from the incoming messages. */
+    situationFiles: z.number().step(1).min(0).max(50).default(SITUATION.files),
+    /** Daily journals considered for automatic recall (older ones stay searchable). */
+    hotDailyDays: z.number().step(1).min(1).max(365).default(STORE_HOT.dailyDays),
+    /** Weekly journals considered for automatic recall. */
+    hotWeeklyWeeks: z.number().step(1).min(1).max(104).default(STORE_HOT.weeklyWeeks),
+    /**
+     * Score weights and layer trust. Omitted keys keep their defaults; the weights are
+     * normalized so a partial override still produces a 0..1 score.
+     */
+    weights: z
+      .object({
+        layer: z.number().min(0).max(1).default(SCORE_WEIGHTS.layer),
+        recency: z.number().min(0).max(1).default(SCORE_WEIGHTS.recency),
+        lexical: z.number().min(0).max(1).default(SCORE_WEIGHTS.lexical),
+        confidence: z.number().min(0).max(1).default(SCORE_WEIGHTS.confidence),
+        pinned: z.number().min(0).max(1).default(SCORE_WEIGHTS.pinned),
+        topic: z.number().min(0).max(1).default(SCORE_WEIGHTS.topic),
+      })
+      .default(SCORE_WEIGHTS),
+    layerWeights: z
+      .object({
+        'user-rule': z.number().min(0).max(1).default(LAYER_WEIGHTS['user-rule']),
+        'project-rule': z.number().min(0).max(1).default(LAYER_WEIGHTS['project-rule']),
+        'project-note': z.number().min(0).max(1).default(LAYER_WEIGHTS['project-note']),
+        skill: z.number().min(0).max(1).default(LAYER_WEIGHTS.skill),
+        weekly: z.number().min(0).max(1).default(LAYER_WEIGHTS.weekly),
+        daily: z.number().min(0).max(1).default(LAYER_WEIGHTS.daily),
+      })
+      .default(LAYER_WEIGHTS),
+    /** Days until each layer's recency weight halves; rules never decay. */
+    halfLifeDays: z
+      .object({
+        'user-rule': z.number().min(0).default(HALF_LIFE_DAYS['user-rule']),
+        'project-rule': z.number().min(0).default(HALF_LIFE_DAYS['project-rule']),
+        'project-note': z.number().min(0).default(HALF_LIFE_DAYS['project-note']),
+        skill: z.number().min(0).default(HALF_LIFE_DAYS.skill),
+        weekly: z.number().min(0).default(HALF_LIFE_DAYS.weekly),
+        daily: z.number().min(0).default(HALF_LIFE_DAYS.daily),
+      })
+      .default(HALF_LIFE_DAYS),
     layers: z
       .object({
         daily: z.boolean().default(true),
@@ -82,7 +140,7 @@ export const Config = z.object({
     model: z.string().default(''),
     timeoutMs: z.number().step(1).min(1000).max(120000).default(20000),
     /** Turns shorter than this are not worth a distillation round. */
-    minTurnChars: z.number().step(1).min(0).max(10000).default(80),
+    minTurnChars: z.number().step(1).min(0).max(10000).default(DISTILL_LIMITS.minTurnChars),
     /** Fall back to deterministic rules when the subagent fails. */
     fallbackToRules: z.boolean().default(true),
   }),
@@ -96,14 +154,25 @@ export const Config = z.object({
     shape: z.boolean().default(true),
     /** Extra deny patterns; values are never stored, only the patterns. */
     customDenyRegex: z.array(z.string()).default([]),
-    maxEntryChars: z.number().step(1).min(40).max(2000).default(280),
+    /** Longest single fact, characters. */
+    maxEntryChars: z.number().step(1).min(40).max(2000).default(GATE_LIMITS.maxEntryChars),
+    /** Printable-character ratio below which a fact is treated as garbage. */
+    minPrintableRatio: z.number().min(0.1).max(1).default(GATE_LIMITS.minPrintableRatio),
+    /** Character n-gram repetition ratio that marks a fact as a loop. */
+    maxRepetitionRatio: z.number().min(0.1).max(1).default(GATE_LIMITS.maxRepetitionRatio),
+    /** Term similarity above which a fact restates an existing one. */
+    duplicateSimilarity: z.number().min(0.1).max(1).default(GATE_LIMITS.duplicateSimilarity),
+    /** Character n-gram size used to detect a repeated phrase. */
+    repetitionGram: z.number().step(1).min(3).max(20).default(GATE_LIMITS.repetitionGram),
+    /** Shortest text inspected for repetition at all. */
+    repetitionMinChars: z.number().step(1).min(6).max(200).default(GATE_LIMITS.repetitionMinChars),
   }),
 
   reminders: z.object({
     enabled: z.boolean().default(true),
     /** `auto` also asks the distiller to extract commitments. */
     extract: z.string().default('auto'),
-    leadMinutes: z.number().step(1).min(0).max(10080).default(60),
+    leadMinutes: z.number().step(1).min(0).max(10080).default(REMINDER_LIMITS.leadMinutes),
     /** Create a durable scheduled task for each reminder. */
     createSchedule: z.boolean().default(true),
     /** Surface due reminders in the session-start context. */
@@ -119,6 +188,16 @@ export const Config = z.object({
     mode: z.string().default('coexist'),
     /** Let the agent search archived history through `memory_search`. */
     archiveSearch: z.boolean().default(true),
+    /** Bullets kept per handoff segment. */
+    itemsPerSegment: z.number().step(1).min(1).max(30).default(HANDOFF_LIMITS.itemsPerSegment),
+    /** Longest bullet in a handoff note, characters. */
+    itemChars: z.number().step(1).min(40).max(2000).default(HANDOFF_LIMITS.itemChars),
+    /** Messages folded into the current-state segment. */
+    recentMessages: z.number().step(1).min(1).max(20).default(HANDOFF_LIMITS.recentMessages),
+    /** File paths carried into the references segment. */
+    files: z.number().step(1).min(0).max(50).default(HANDOFF_LIMITS.files),
+    /** Extra context pressure, as a fraction of the window, before another note is written. */
+    minDeltaRatio: z.number().min(0.01).max(0.5).default(HANDOFF_LIMITS.minDeltaRatio),
   }),
 
   import: z.object({

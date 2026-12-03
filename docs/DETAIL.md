@@ -21,7 +21,7 @@ Two fixed boundaries, nothing else:
 1. **Stable section** — user and project rules are registered as a prompt section. The text is byte-identical while the content is unchanged, so the provider's prefix cache keeps hitting.
 2. **Tail append** — recalled facts are appended as a `notice`-form message to the messages entering the step. History is never rewritten, and the block always rides the model call the user's own message triggered.
 
-Recall is filtered and budgeted: `minLexical` / `minTopic` / `requireTopicMatch` decide whether an entry counts as a hit at all, `minScore` ranks the hits, and item count plus token cost bound the block. Every floor is a setting; dropped candidates record the numbers that ruled them out.
+Recall is filtered and budgeted: `minLexical` / `minTopic` / `requireTopicMatch` decide whether an entry counts as a hit at all, `minScore` ranks the hits, and item count plus token cost bound the block. Every floor is a setting, and so are the score weights, layer trust, decay half-lives, situation window, hot-journal horizon, write-gate limits, distillation limits, handoff shape and reminder lookahead. They all live in one table, so the Settings form, the docs and the code cannot drift apart. Dropped candidates record the numbers that ruled them out.
 
 ## Tab
 

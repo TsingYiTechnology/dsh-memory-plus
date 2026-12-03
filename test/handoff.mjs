@@ -48,6 +48,7 @@ test('every segment is present even when its input is empty', () => {
 })
 
 test('goal takes the opening requests; late corrections stay out of the goal', () => {
+  // `recentMessages` defaults to 3, so the fourth message is a correction, not a goal.
   const segments = buildSegments({
     userTexts: ['Astra 交接', '补齐测试', '第三件事'],
     assistantTexts: [],
@@ -63,6 +64,16 @@ test('goal takes the opening requests; late corrections stay out of the goal', (
   })
   assert.deepEqual(late.goal, ['Astra 交接', '补齐测试', '第三件事'], 'a fourth message is not a goal')
   assert.ok(late.state.includes('不要动 M5 的分支'), 'the correction belongs to state')
+})
+
+test('the goal is a fixed opening window; recentMessages sizes state instead', () => {
+  const texts = ['一', '二', '三', '四']
+  const wide = buildSegments({ userTexts: texts, assistantTexts: [], files: [], turn: 1, options: { recentMessages: 4 } })
+  assert.deepEqual(wide.goal, ['一', '二', '三'], 'the goal window does not follow the state window')
+  assert.deepEqual(wide.state, texts, 'state widens with recentMessages')
+  const narrow = buildSegments({ userTexts: texts, assistantTexts: [], files: [], turn: 1, options: { recentMessages: 1 } })
+  assert.deepEqual(narrow.goal, ['一', '二', '三'])
+  assert.deepEqual(narrow.state, ['四'])
 })
 
 test('an item cannot appear in both goal and open', () => {

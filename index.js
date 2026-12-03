@@ -14,6 +14,7 @@ import {
   HANDOFF_LIMITS,
   LAYER_WEIGHTS,
   RECALL_GATES,
+  RELATION_LIMITS,
   RECALL_RANKING,
   REMINDER_LIMITS,
   SCORE_WEIGHTS,
@@ -177,6 +178,49 @@ export const Config = z.object({
     createSchedule: z.boolean().default(true),
     /** Surface due reminders in the session-start context. */
     sessionHelloInject: z.boolean().default(true),
+  }),
+
+  relations: z.object({
+    /** Discover links between memories, topics and workspaces. */
+    enabled: z.boolean().default(true),
+    /** Max share of facts one key may appear in before it stops linking anything. */
+    maxDfRatio: z.number().min(0.05).max(0.9).default(RELATION_LIMITS.maxDfRatio),
+    /** Two memories must share at least this many anchors to become linked. */
+    minSharedKeys: z.number().step(1).min(1).max(10).default(RELATION_LIMITS.minSharedKeys),
+    /** Normalized overlap required before a link is kept. */
+    minEdgeScore: z.number().min(0).max(1).default(RELATION_LIMITS.minEdgeScore),
+    /** Facts needed for a group of memories to count as a topic. */
+    minCommunitySize: z.number().step(1).min(2).max(20).default(RELATION_LIMITS.minCommunitySize),
+    /** Extra domain terms used as anchors, on top of the built-in dictionary. */
+    termDict: z.array(z.string()).default([]),
+    /** Inverted buckets larger than this are skipped: one key cannot assert a topic. */
+    maxBucket: z.number().step(1).min(2).max(1000).default(RELATION_LIMITS.maxBucket),
+    /** Edge weight contributed by one shared phrase fragment. */
+    gramWeight: z.number().min(0).max(1).default(RELATION_LIMITS.gramWeight),
+    /** Ceiling on the phrase-fragment bonus added to an edge score. */
+    maxGramBonus: z.number().min(0).max(1).default(RELATION_LIMITS.maxGramBonus),
+    /** Share of a community that must mention a key before it labels the topic. */
+    labelSupportRatio: z.number().min(0.1).max(1).default(RELATION_LIMITS.labelSupportRatio),
+    /** Floor applied to a gated key when it still names something in a label. */
+    labelWeightFloor: z.number().min(0).max(1).default(RELATION_LIMITS.labelWeightFloor),
+    /** Label weight multiplier for identifier keys. */
+    labelIdentifierBoost: z.number().min(0.1).max(5).default(RELATION_LIMITS.labelIdentifierBoost),
+    /** Label weight multiplier for plain terms. */
+    labelTermWeight: z.number().min(0.1).max(5).default(RELATION_LIMITS.labelTermWeight),
+    /** Label weight multiplier for phrase fragments. */
+    labelGramWeight: z.number().min(0.1).max(5).default(RELATION_LIMITS.labelGramWeight),
+    /** Label propagation ceiling, in rounds. */
+    maxRounds: z.number().step(1).min(1).max(200).default(RELATION_LIMITS.maxRounds),
+    /** Relations below this weight are not reported between workspaces. */
+    minWorkspaceWeight: z.number().min(0).max(1).default(RELATION_LIMITS.minWorkspaceWeight),
+    /** Shared anchors a SHARES_STACK relation needs. */
+    minSharedAnchors: z.number().step(1).min(1).max(20).default(RELATION_LIMITS.minSharedAnchors),
+    /** Shortest Chinese term kept as an anchor. */
+    minTermChars: z.number().step(1).min(1).max(10).default(RELATION_LIMITS.minTermChars),
+    /** Shortest CJK run produced as a phrase fragment. */
+    minGramRunChars: z.number().step(1).min(2).max(20).default(RELATION_LIMITS.minGramRunChars),
+    /** Longest whitespace-delimited identifier accepted as a key. */
+    maxIdentifierWords: z.number().step(1).min(1).max(20).default(RELATION_LIMITS.maxIdentifierWords),
   }),
 
   astra: z.object({

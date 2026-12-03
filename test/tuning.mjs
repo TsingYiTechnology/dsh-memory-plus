@@ -11,12 +11,14 @@ import {
   LAYER_WEIGHTS,
   RECALL_GATES,
   RECALL_RANKING,
+  RELATION_LIMITS,
   REMINDER_LIMITS,
   SCORE_WEIGHTS,
   SITUATION,
   STORE_HOT,
   withDefaults,
 } from '../lib/tuning.js'
+import { GRAPH_DEFAULTS } from '../lib/relations/graph.js'
 
 let passed = 0
 const failures = []
@@ -30,6 +32,16 @@ function test(name, fn) {
     console.log(`FAIL ${name}: ${error.message}`)
   }
 }
+
+test('relation discovery reads its defaults from the shared table', () => {
+  // GRAPH_DEFAULTS is a view of RELATION_LIMITS, so a changed default cannot drift
+  // between the graph builder and the Settings form.
+  for (const key of ['maxDfRatio', 'minEdgeScore', 'minSharedKeys', 'maxBucket', 'minCommunitySize', 'maxRounds', 'gramWeight']) {
+    assert.equal(GRAPH_DEFAULTS[key], RELATION_LIMITS[key], `GRAPH_DEFAULTS.${key}`)
+  }
+  assert.ok(RELATION_LIMITS.minSharedAnchors >= 2, 'one shared word is never a shared stack')
+  assert.ok(RELATION_LIMITS.labelSupportRatio > 0 && RELATION_LIMITS.labelSupportRatio <= 1)
+})
 
 test('score weights sum to one', () => {
   const total = Object.values(SCORE_WEIGHTS).reduce((sum, value) => sum + value, 0)
@@ -45,7 +57,7 @@ test('every layer has a trust weight and a half-life', () => {
 })
 
 test('every table is fully populated', () => {
-  const tables = { RECALL_GATES, RECALL_RANKING, SITUATION, STORE_HOT, GATE_LIMITS, DISTILL_LIMITS, HANDOFF_LIMITS, REMINDER_LIMITS }
+  const tables = { RECALL_GATES, RECALL_RANKING, SITUATION, STORE_HOT, GATE_LIMITS, DISTILL_LIMITS, HANDOFF_LIMITS, REMINDER_LIMITS, RELATION_LIMITS }
   for (const [name, table] of Object.entries(tables)) {
     const keys = Object.keys(table)
     assert.ok(keys.length > 0, `${name} is empty`)

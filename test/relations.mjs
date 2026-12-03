@@ -209,6 +209,22 @@ test('an empty store builds an empty graph instead of throwing', () => {
   assert.equal(graph.edges.length, 0)
   assert.equal(graph.communities.length, 0)
   assert.equal(graph.stats.facts, 0)
+  // An empty result must be explainable, never just surprising.
+  for (const field of ['keys', 'gatedKeys', 'skippedBuckets', 'isolated', 'covered']) {
+    assert.equal(typeof graph.stats[field], 'number', `stats.${field} must be reported`)
+  }
+})
+
+test('an empty graph explains itself when every key is too common', () => {
+  // Every fact shares the same vocabulary, so no key can separate any pair.
+  const facts = Array.from({ length: 40 }, (_, i) => ({
+    id: 'u' + i,
+    text: '共同词',
+    keys: { strong: [], terms: ['term:共同词'], grams: [] },
+  }))
+  const graph = buildGraph(facts)
+  assert.equal(graph.edges.length, 0, 'a corpus of one repeated key has no structure')
+  assert.ok(graph.stats.gatedKeys > 0, 'the reason must be reported, not silently empty')
 })
 
 test('single facts and blank text are handled', () => {

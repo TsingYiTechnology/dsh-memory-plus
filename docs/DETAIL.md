@@ -58,6 +58,33 @@ The tab shows the store roots, entry counts by layer, the last recall's score br
 | `/memory reminders` | Open deadlines with their due time |
 | `/memory handoff` | Show the newest handoff note |
 | `/memory forget <id>` | Soft-delete into `_meta/trash` |
+| `/memory topics` | Topics formed by related memories, with the terms that name them |
+| `/memory related <id>` | Memories linked to one memory, and the keys that link them |
+| `/memory graph [refresh]` | Known workspaces and how they relate |
+
+## Relations between memories and workspaces
+
+Memories are not an isolated list. The plugin extracts anchors from each fact — files,
+commands, config keys, symbols, and domain terms — and links facts that share concrete
+anchors. Groups of linked facts become topics, and topics let two projects be compared.
+
+Both layers are deterministic: the same store always produces the same graph, and every
+link names the anchors that created it, so "why are these two related" always has an
+answer. Naming a topic prefers the keys present in most of its members; identifiers
+outrank generic words.
+
+Two measured rules keep the graph honest:
+
+- A key present in more than 20% of memories links nothing. Without this the graph
+  collapsed into a single community containing everything.
+- Generic vocabulary ("文件", "config", "插件") may name a topic but never creates a
+  link, because in a single project it describes no particular topic.
+- A memory with no strong link stays isolated rather than being forced into a group.
+
+Workspaces are registered automatically the first time a session runs in a project.
+Two workspaces are related when their memories share concrete anchors
+(`SHARES_STACK`), share topic vocabulary (`SHARES_TOPIC`), sit in the same parent
+directory (`SIBLING`), or when one names the other as a dependency (`DEPENDS_ON`).
 
 ## Tools
 
@@ -65,6 +92,9 @@ The tab shows the store roots, entry counts by layer, the last recall's score br
 |---|---|
 | `memory_search` | Search remembered facts, or the raw history of past sessions (`scope: "logs"`) |
 | `memory_write` | Record a fact explicitly (runs the full write gate); declare `provenance` when you know the source |
+| `memory_related` | Memories linked to one memory, with the files/symbols/terms that link them |
+| `memory_topics` | Topics formed by related memories; pass an id to see its members |
+| `memory_workspaces` | Known workspaces and how they relate to each other |
 | `memory_audit` | Inspect one entry's evidence chain and score history |
 | `reminder_list` | List remembered deadlines with due time and status |
 | `reminder_update` | Close or dismiss a deadline |

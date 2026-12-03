@@ -44,7 +44,7 @@ export const Config = z.object({
     enabled: z.boolean().default(true),
     /** Maximum entries injected per turn. */
     maxItemsPerTurn: z.number().step(1).min(1).max(20).default(5),
-    /** Hard token budget for one recall block. */
+    /** Hard character budget for one recall block (1 CJK char = 1, ~4 ASCII = 1). */
     maxTokensPerTurn: z.number().step(1).min(100).max(4000).default(600),
     /** Minimum combined score for an entry to be injected. */
     minScore: z.number().min(0).max(1).default(0.35),

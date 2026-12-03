@@ -61,8 +61,8 @@ The tab shows the store roots, entry counts by layer, the last recall's score br
 
 | Tool | Purpose |
 |---|---|
-| `memory_search` | Search stored entries or session history |
-| `memory_write` | Record a fact explicitly (runs the full write gate) |
+| `memory_search` | Search remembered facts, or the raw history of past sessions (`scope: "logs"`) |
+| `memory_write` | Record a fact explicitly (runs the full write gate); declare `provenance` when you know the source |
 | `memory_audit` | Inspect one entry's evidence chain and score history |
 | `reminder_list` | List remembered deadlines with due time and status |
 | `reminder_update` | Close or dismiss a deadline |
@@ -70,6 +70,8 @@ The tab shows the store roots, entry counts by layer, the last recall's score br
 ## Known limits
 
 - Recall uses lexical scoring (CJK bigrams + BM25). Semantically related wording that shares no term is not recalled; the optional embedding path is not implemented yet.
+- The recall budget is counted in characters (1 CJK char = 1, ~4 ASCII = 1), not tokens: the real token count depends on the provider's tokenizer and is not knowable inside the plugin.
+- A fact's identity is its normalized text, so the same conclusion restated on another day stays one entry with a growing evidence trail instead of becoming a duplicate.
 - Distillation needs a subagent provider (`spawn` by default). Without one it falls back to deterministic extraction of explicit user directives, marked with lower confidence.
 - The write gate rejects anything that looks like a credential instead of redacting it, so a fact pasted together with a key is dropped as a whole.
 - The tab renders one snapshot per open; it does not live-update while the store changes.

@@ -262,6 +262,8 @@ turn/end(completed)
 - **注入**：B 层尾部注入「交接笔记第 N 段 + 如何检索归档」，与内置 `compaction` **并存不替代**（`astra.mode: coexist | prefer`）。
 - **全量归档可搜**：`memory_search(scope:"logs")` → `ctx.sessionQuery.searchEvents()`，命中返回 `sessionId + seq`，模型可再 `readEvent` 取原文。可选把冷会话导出成 `archive/<wsKey>/<sessionId>.md` 便于 `grep` 与迁移。
 
+**已实现（M4）**：`lib/handoff.js` 生成六段纯函数文本（每段恒定出现，空的写「无」）；`lib/astra.js` 按 `handoffs/<wsKey>/<sessionId>/seg-NN.md` 原子落盘并审计。注入的是**指针**不是副本——模型只拿到文件名、段号与各段条数，需要细节时用 `memory_search(scope:"handoff")` 或 `/memory handoff` 重新读取，因此不占用上下文、不破坏前缀。触发需要 `ctx.tokenMeter.contextPressure` 实测比值越过阈值，且距上一份笔记已累积真实的压力增量（默认 5% 上下文窗口），避免同一区间反复写。
+
 ### 5.9 多工作区不串线
 
 - `wsKey = sha1(realpath(projectRoot)).slice(0,12)`，**每次读取现算**，绝不缓存「当前工作区」到全局单例。

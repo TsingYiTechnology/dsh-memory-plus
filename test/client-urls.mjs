@@ -67,6 +67,17 @@ test('the helper appends the api prefix exactly once', () => {
   assert.ok(source.includes('`/api/${path}`'), 'the prefix is built from the route name')
 })
 
+test('every parameter row and entry row offers hover help', () => {
+  // Two surfaces: the parameter editor renders a styled tooltip per row, and the entries
+  // list explains each memory's layer and provenance. Both must carry a marker.
+  assert.match(source, /gy-param-tip/, 'parameter rows render a tooltip element')
+  assert.match(source, /item\.hint/, 'the tooltip text comes from the spec, not the label')
+  assert.match(source, /gy-param-help/, 'a visible help marker exists')
+  assert.match(source, /function entryHint\(/, 'entries get an explanation builder')
+  assert.match(source, /title: entryHint\(entry\)/, 'the entry row shows it')
+  assert.match(source, /LAYER_HINT/, 'each memory layer is explained, not just named')
+})
+
 console.log(`\n${passed} passed, ${failures.length} failed`)
 if (failures.length > 0) {
   for (const failure of failures) console.error(failure.error)

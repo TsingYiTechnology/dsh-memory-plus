@@ -135,6 +135,29 @@ window.__ModuleLoader__.load({
       skill: '技能',
     }
     const LAYER_ORDER = ['user-rule', 'project-rule', 'project-note', 'skill', 'daily', 'weekly']
+    /** What each layer means and how it is treated, shown when hovering an entry row. */
+    const LAYER_HINT = {
+      'user-rule': '你明确说过的偏好与要求，跨项目通用，永不衰减，召回优先级最高。',
+      'project-rule': '这个项目的约定与约束，只在当前工作区生效，永不衰减。',
+      'project-note': '关于这个项目的持久知识，会随时间和新信息衰减。',
+      daily: '当天从对话里沉淀的事实，衰减最快，主要服务最近几轮。',
+      weekly: '一周内的归纳，比每日日志衰减慢，用于跨天的连续上下文。',
+      skill: '可复用的操作步骤或方法，衰减慢，适合反复调用。',
+    }
+    /** One multi-line explanation for an entry row: layer, provenance, topic, recency. */
+    function entryHint(entry) {
+      const parts = []
+      const layer = LAYER_LABEL[entry.layer] ?? entry.layer
+      parts.push(`层级：${layer}`)
+      const layerHint = LAYER_HINT[entry.layer]
+      if (layerHint) parts.push(layerHint)
+      if (entry.topic) parts.push(`主题：${entry.topic}`)
+      if (entry.scope) parts.push(`范围：${entry.scope === 'project' ? '当前项目' : '全局（跨项目）'}`)
+      if (typeof entry.support === 'number') parts.push(`佐证次数：${entry.support}`)
+      if (typeof entry.confidence === 'number') parts.push(`置信度：${entry.confidence}`)
+      if (entry.updatedAt) parts.push(`更新：${shortDate(entry.updatedAt)}`)
+      return parts.join('\n')
+    }
     const PART_LABEL = {
       layer: '层级', recency: '新鲜', lexical: '词面', confidence: '置信', pinned: '置顶', topic: '主题',
     }
@@ -321,12 +344,18 @@ window.__ModuleLoader__.load({
         shown.length === 0
           ? h(Empty, { title: '没有匹配的条目', body: query ? '换个关键词试试。' : '还没有记忆。' })
           : h('div', { className: 'gy-list' },
-              shown.map((entry) => h('div', { className: 'gy-item', key: entry.id },
+              shown.map((entry) => h('div', {
+                className: 'gy-item gy-item-hinted',
+                key: entry.id,
+                title: entryHint(entry),
+              },
                 h('span', { className: 'gy-chip', 'data-layer': entry.layer }, LAYER_LABEL[entry.layer] ?? entry.layer),
                 h('span', { className: 'gy-item-text' },
                   entry.text,
                   entry.topic ? h('span', { className: 'gy-muted' }, `　· ${entry.topic}`) : null),
-                h('span', { className: 'gy-item-date' }, shortDate(entry.updatedAt)),
+                h('span', { className: 'gy-item-date' },
+                  shortDate(entry.updatedAt),
+                  h('span', { className: 'gy-item-help', 'aria-hidden': 'true' }, '?')),
               ))),
       )
     }
@@ -517,8 +546,17 @@ window.__ModuleLoader__.load({
                 const next = item.type === 'boolean' ? event.target.checked : event.target.value
                 setDraft((prev) => ({ ...prev, [item.key]: next }))
               }
-              return h('div', { className: 'gy-param-row', key: item.key },
-                h('label', { className: 'gy-param-label', title: item.key }, item.label),
+              return h('div', {
+                className: item.hint ? 'gy-param-row gy-param-row-hinted' : 'gy-param-row',
+                key: item.key,
+                // Native tooltip as the accessible fallback; the styled one below is visual.
+                title: item.hint ? `${item.label}\n${item.hint}` : item.key,
+              },
+                h('label', { className: 'gy-param-label' },
+                  h('span', { className: 'gy-param-text' }, item.label),
+                  item.hint ? h('span', { className: 'gy-param-help', 'aria-hidden': 'true' }, '?') : null,
+                ),
+                item.hint ? h('div', { className: 'gy-param-tip' }, item.hint) : null,
                 item.type === 'boolean'
                   ? h('input', { type: 'checkbox', className: 'gy-param-check', checked: value === true, onChange })
                   : h('input', {

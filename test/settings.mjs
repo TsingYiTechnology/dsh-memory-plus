@@ -89,6 +89,26 @@ test('strings stay strings', () => {
   assert.equal(coerceValue({ type: 'string' }, 5).ok, false)
 })
 
+test('every editable row carries a hover explanation', () => {
+  // An unexplained threshold is what makes a user guess. Hover help is only useful if it
+  // covers every row, so completeness is asserted rather than assumed.
+  const groups = describeSettings(config)
+  const items = groups.flatMap((group) => group.items)
+  const missing = items.filter((item) => typeof item.hint !== 'string' || item.hint.trim() === '')
+  assert.deepEqual(missing.map((item) => item.key), [])
+  for (const item of items) {
+    assert.ok(item.hint.length <= 160, `${item.key} keeps its hint short enough to read on hover`)
+  }
+})
+
+test('a hint explains behaviour, not the key spelling', () => {
+  const groups = describeSettings(config)
+  const items = groups.flatMap((group) => group.items)
+  for (const item of items) {
+    assert.ok(!item.hint.includes(item.key), `${item.key} does not just repeat its path`)
+  }
+})
+
 test('specFor finds a spec and returns undefined for an unknown key', () => {
   assert.equal(specFor('recall.minLexical').type, 'number')
   assert.equal(specFor('recall.nope'), undefined)

@@ -32,7 +32,10 @@ export const name = 'memory-plus'
  * `sessionQuery`) are looked up through `ctx.get()` at their use sites so the plugin
  * still activates in a profile that lacks them.
  */
-export const inject = ['agents', 'sessions', 'workingDirectory', 'systemPrompt', 'tools', 'commands']
+// `connection` is listed so activation waits for the transport: every route registration
+// belongs to the caller's fiber, and registering from a nested `ctx.inject` callback gave
+// us routes that reported success yet never reached the registry.
+export const inject = ['agents', 'sessions', 'workingDirectory', 'systemPrompt', 'tools', 'commands', 'connection']
 
 export const Config = z.object({
   /** Master switch: turning this off removes every listener. */

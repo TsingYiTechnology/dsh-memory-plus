@@ -85,6 +85,20 @@ test('the client never falls back to a portless loopback origin', () => {
   assert.match(client, /hasUsablePort/, 'origins without an explicit port are rejected')
 })
 
+test('routes register on the plugin fiber, not a nested inject scope', () => {
+  // HostConnectionService.register() performs the insertion inside `owner.effect(...)`,
+  // where `owner` is the context that reached the service. From a nested ctx.inject
+  // callback that scope does not outlive the call, so the effect never ran, register()
+  // raised nothing, and every route was silently dropped — a 404 with a clean log.
+  assert.ok(!/this\.ctx\.inject\(\s*\[\s*'connection'/.test(engine), 'connection must not be injected from a callback')
+  assert.ok(!/\bscope\.connection\b/.test(engine), 'routes must not be registered through an inject scope')
+  assert.match(engine, /const connection = this\.ctx\.connection/, 'the service is read off the plugin context')
+})
+
+test('the route method proves registration by reading the registry back', () => {
+  assert.match(engine, /fetchRoutes/, 'registration is verified against the live registry')
+})
+
 console.log(`\n${passed} passed, ${failures.length} failed`)
 if (failures.length > 0) {
   for (const failure of failures) console.error(failure.error)

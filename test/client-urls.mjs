@@ -91,6 +91,16 @@ test('hover help is triggered by the marker alone, not the whole row', () => {
   assert.match(source, /title: entryHint\(entry\)/, 'the entry title lives on the marker')
 })
 
+test('the tooltip is anchored to the marker, not stretched across the row', () => {
+  const css = readFileSync('lib/panel-css.js', 'utf8')
+  const tip = /\.gy-param-tip \{[\s\S]*?\n\}/.exec(css)
+  assert.ok(tip, 'the tooltip rule exists')
+  assert.match(tip[0], /width: max-content/, 'it sizes to its text')
+  assert.ok(!/right:\s*\d/.test(tip[0]), 'it is not stretched to both row edges')
+  assert.match(css, /\.gy-param-helpwrap \{[^}]*position: relative/, 'the marker wrapper is the anchor')
+  assert.match(source, /gy-param-helpwrap/, 'the marker and its tooltip share one anchor element')
+})
+
 console.log(`\n${passed} passed, ${failures.length} failed`)
 if (failures.length > 0) {
   for (const failure of failures) console.error(failure.error)

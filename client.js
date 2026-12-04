@@ -555,18 +555,18 @@ window.__ModuleLoader__.load({
               },
                 h('label', { className: 'gy-param-label' },
                   h('span', { className: 'gy-param-text' }, item.label),
-                  // The hint belongs to the marker alone: a row-wide title would fire at the
-                  // same time as this tooltip and the two would fight over the pointer.
+                  // The hint belongs to the marker alone: it is anchored to the marker and
+                  // opens only from it, so the pointer crossing the row does nothing.
                   item.hint
-                    ? h('span', {
-                        className: 'gy-param-help',
-                        'aria-label': item.hint,
-                        tabIndex: 0,
-                      }, '?')
+                    ? h('span', { className: 'gy-param-helpwrap' },
+                        h('span', {
+                          className: 'gy-param-help',
+                          'aria-label': item.hint,
+                          tabIndex: 0,
+                        }, '?'),
+                        h('div', { className: 'gy-param-tip', role: 'tooltip' }, item.hint),
+                      )
                     : null,
-                  // Positioned against the row (its containing block sits outside the
-                  // label's overflow clip), so the label can stay ellipsised.
-                  item.hint ? h('div', { className: 'gy-param-tip' }, item.hint) : null,
                 ),
                 item.type === 'boolean'
                   ? h('input', { type: 'checkbox', className: 'gy-param-check', checked: value === true, onChange })

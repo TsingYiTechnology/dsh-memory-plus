@@ -504,8 +504,7 @@ window.__ModuleLoader__.load({
 
       useEffect(() => { load() }, [load])
 
-      const save = useCallback((item) => {
-        const raw = Object.prototype.hasOwnProperty.call(draft, item.key) ? draft[item.key] : item.value
+      const save = useCallback((item, raw) => {
         setBusy((prev) => ({ ...prev, [item.key]: true }))
         const write = (key, value) => callRpc('set', { body: { key, value } })
         write(item.key, raw)
@@ -521,15 +520,43 @@ window.__ModuleLoader__.load({
             })),
           )
           .then((body) => {
+            // Reflect the stored value: the server coerced it, so "0.70" becomes 0.7.
             setFlash({ ok: true, text: item.label + ' 已保存为 ' + String(body.value) })
             setDraft((prev) => { const next = { ...prev }; delete next[item.key]; return next })
-            load()
+            if (Array.isArray(body.groups)) {
+              setState({ phase: 'ready', groups: body.groups, error: null })
+            }
           })
           .catch((error) => {
             setFlash({ ok: false, text: item.label + '：' + String(error.message ?? error) })
+            // Put the rejected value back so the field never shows an unsaved edit as if it
+            // had been stored.
+            setDraft((prev) => { const next = { ...prev }; delete next[item.key]; return next })
           })
           .finally(() => setBusy((prev) => ({ ...prev, [item.key]: false })))
-      }, [draft, load])
+      }, [])
+
+      // Auto-save: a checkbox commits at once, typing commits after a short pause so a
+      // multi-digit number is written once instead of once per keystroke.
+      const timers = useRef({})
+      const change = useCallback((item, raw, immediate) => {
+        setDraft((prev) => ({ ...prev, [item.key]: raw }))
+        const pending = timers.current[item.key]
+        if (pending) clearTimeout(pending)
+        if (immediate) {
+          delete timers.current[item.key]
+          save(item, raw)
+          return
+        }
+        timers.current[item.key] = setTimeout(() => {
+          delete timers.current[item.key]
+          save(item, raw)
+        }, 600)
+      }, [save])
+
+      useEffect(() => () => {
+        for (const timer of Object.values(timers.current)) clearTimeout(timer)
+      }, [])
 
       if (state.phase === 'loading') return h('div', { className: 'gy-loading' }, '正在读取参数…')
       if (state.phase === 'error') return h('div', { className: 'gy-error' }, '读取参数失败：' + state.error)
@@ -547,11 +574,13 @@ window.__ModuleLoader__.load({
               const value = Object.prototype.hasOwnProperty.call(draft, item.key) ? draft[item.key] : item.value
               const onChange = (event) => {
                 const next = item.type === 'boolean' ? event.target.checked : event.target.value
-                setDraft((prev) => ({ ...prev, [item.key]: next }))
+                // Checkboxes commit immediately; typed values wait for the pause.
+                change(item, next, item.type === 'boolean')
               }
               return h('div', {
                 className: item.hint ? 'gy-param-row gy-param-row-hinted' : 'gy-param-row',
                 key: item.key,
+                'data-saving': busy[item.key] === true ? 'true' : 'false',
               },
                 h('label', { className: 'gy-param-label' },
                   h('span', { className: 'gy-param-text' }, item.label),
@@ -579,12 +608,9 @@ window.__ModuleLoader__.load({
                       step: item.step,
                       onChange,
                     }),
-                h('button', {
-                  type: 'button',
-                  className: 'gy-param-save',
-                  disabled: busy[item.key] === true,
-                  onClick: () => save(item),
-                }, busy[item.key] ? '…' : '保存'),
+                // No save button: the row saves itself, and this slot shows that state.
+                h('span', { className: 'gy-param-state', 'aria-live': 'polite' },
+                  busy[item.key] ? '保存中…' : ''),
               )
             }),
           ),

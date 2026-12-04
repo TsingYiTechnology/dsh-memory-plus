@@ -170,10 +170,33 @@ await test('set reports when the profile cannot persist a change', async () => {
     headers: { 'content-type': 'text/plain;charset=UTF-8' },
     body: JSON.stringify({ key: 'recall.minScore', value: 0.4 }),
   })
-  // No configEditor and no settings service in this fake: the route must say so rather than
-  // claiming a save that did not happen.
+  // No override layer in this fake: the route must say so rather than claiming a save that
+  // did not happen.
   assert.equal(response.status, 503)
   assert.equal(JSON.parse(response.payload).error, 'config-write-unavailable')
+})
+
+await test('set applies through the override layer without restarting the plugin', async () => {
+  const applied = []
+  const withOverrides = {
+    ...engine,
+    applyOverride(path, value) {
+      applied.push({ path, value })
+    },
+  }
+  const { registered, route } = mount(withOverrides)
+  const response = await exchange(route, {
+    url: `${RPC_PATH}?token=${registered.token}&action=set`,
+    method: 'POST',
+    headers: { 'content-type': 'text/plain;charset=UTF-8' },
+    body: JSON.stringify({ key: 'recall.minScore', value: '0.55' }),
+  })
+  const payload = JSON.parse(response.payload)
+  assert.equal(response.status, 200)
+  assert.equal(payload.ok, true)
+  assert.equal(payload.value, 0.55, 'the value is coerced, not stored as text')
+  assert.deepEqual(applied, [{ path: ['recall', 'minScore'], value: 0.55 }])
+  assert.ok(Array.isArray(payload.groups), 'the response carries the refreshed rows')
 })
 
 console.log(`\n${passed} passed, ${failures.length} failed`)

@@ -159,10 +159,14 @@ test('the view transport is token-authenticated and serves both verbs', () => {
   const rpc = readFileSync('lib/rpc-route.js', 'utf8')
   assert.match(rpc, /export const RPC_PATH = '\/memory-plus\.rpc'/, 'a route outside /api, so no carrier shadow')
   assert.match(rpc, /randomBytes\(/, 'the token is unpredictable')
+  assert.match(rpc, /stableToken/, 'the token survives a plugin restart, so an open page keeps working')
   assert.match(rpc, /access-control-allow-origin/, 'the route answers its own CORS')
   assert.match(rpc, /loopback-only|isLoopback/, 'only local peers are admitted')
   assert.match(rpc, /'set'/, 'the route can write configuration')
-  assert.match(rpc, /configEditor/, 'writes go through the documented config editor')
+  // Writes go to the plugin's own layer: the loader's config editor restarts the plugin on
+  // every ordinary field, which broke the second save in the same page.
+  assert.match(rpc, /applyOverride/, 'writes apply immediately through the override layer')
+  assert.ok(!/configEditor\.edit|editor\.edit\(/.test(rpc), 'the route does not restart the plugin to save')
   assert.match(engine, /__GY_MEMORY_RPC__/, 'the page receives the endpoint and token')
   assert.match(client, /__GY_MEMORY_RPC__/, 'the client reads them')
   assert.match(client, /text\/plain/, 'writes use a CORS-safelisted content type, so no preflight')

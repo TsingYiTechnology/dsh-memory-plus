@@ -16,10 +16,115 @@ window.__ModuleLoader__.load({
     const h = React.createElement
     const { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } = React
 
-    const ROUTE = 'api/memory-plus.overview'
-    const STYLE_ROUTE = 'api/memory-plus.style'
+    const ROUTE = 'memory-plus.overview'
+    const STYLE_ROUTE = 'memory-plus.style'
     const STYLE_ID = 'gy-memory-plus-style'
     const TAB_ROW_SELECTOR = '[data-conversation-tabs]'
+
+    /**
+     * Absolute URL for one Host route.
+     *
+     * The page can be served from an application origin (`dsh-app://app/`) that is not the
+     * HTTP listener owning `/api`, so a relative fetch never reaches the server. The base
+     * comes from, in order:
+     *   1. the origin the Host published into this page,
+     *   2. an explicitly ported loopback origin on the boot payload or the page,
+     *   3. the host and port of the page's own WebSocket, which the app protocol does use.
+     *
+     * A portless `http://127.0.0.1` is rejected on purpose: it means port 80, which is how
+     * this page ended up with ERR_CONNECTION_REFUSED against a listener on another port.
+     */
+    function hasUsablePort(value) {
+      try {
+        const url = new URL(value)
+        return /^https?:$/.test(url.protocol) && url.port !== ''
+      } catch {
+        return false
+      }
+    }
+
+    function socketOrigin() {
+      try {
+        const ws = window.__GY_WS__ || window.__DSH_WS__
+        if (ws && typeof ws.url === 'string') {
+          const url = new URL(ws.url)
+          if (url.port) return `${url.protocol === 'wss:' ? 'https' : 'http'}://${url.hostname}:${url.port}`
+        }
+      } catch {
+        // Fall through to the remaining candidates.
+      }
+      return undefined
+    }
+
+    /**
+     * The payload the Host injected into this document, if any.
+     *
+     * The desktop window serves the page from an application origin, so its requests are
+     * cross-site and Electron withholds the localhost session cookie: the carrier answers
+     * 401, and a 401 carries no CORS headers, so the browser can only say "Failed to
+     * fetch". The Host publishes a snapshot into the page at render time, and the view
+     * falls back to it whenever the live route is unreachable.
+     */
+    /**
+     * The view's own transport, injected by the Host.
+     *
+     * The desktop window serves the page from an application origin, so requests to the
+     * loopback listener are cross-site: Electron withholds the session cookie, the shared
+     * carrier answers 401 and that 401 carries no CORS headers. This route authenticates
+     * with the token below instead of a cookie, and the Host gives it the CORS headers the
+     * page needs, so the same call works in both surfaces.
+     */
+    function viewRpc() {
+      const value = typeof window !== 'undefined' ? window.__GY_MEMORY_RPC__ : undefined
+      if (!value || typeof value.url !== 'string' || typeof value.token !== 'string') return null
+      if (!/^https?:\/\//.test(value.url)) return null
+      return value
+    }
+
+    /** Call one action on the view transport. Resolves to the parsed JSON payload. */
+    function callRpc(action, options) {
+      const rpc = viewRpc()
+      if (!rpc) return Promise.reject(new Error('rpc-unavailable'))
+      const settings = options ?? {}
+      const query = new URLSearchParams({ token: rpc.token, action })
+      if (settings.session) query.set('session', String(settings.session))
+      const init = { method: settings.body ? 'POST' : 'GET', credentials: 'omit' }
+      if (settings.body) {
+        // A CORS-safelisted content type keeps this a simple request: no preflight, which
+        // the desktop origin would otherwise have to negotiate.
+        init.headers = { 'content-type': 'text/plain;charset=UTF-8' }
+        init.body = JSON.stringify(settings.body)
+      }
+      return fetch(`${rpc.url}?${query.toString()}`, init).then((response) =>
+        response.json().then((payload) => {
+          if (!response.ok || payload?.ok !== true) {
+            throw new Error(String(payload?.error ?? `HTTP ${response.status}`))
+          }
+          return payload
+        }),
+      )
+    }
+
+    function injectedSnapshot() {
+      const value = typeof window !== 'undefined' ? window.__GY_MEMORY_SNAPSHOT__ : undefined
+      return value && typeof value === 'object' ? value : null
+    }
+
+    function apiUrl(path) {
+      const boot = typeof window !== 'undefined' ? window.__DSH_BOOT__ : undefined
+      const published = typeof window !== 'undefined' ? window.__GY_MEMORY_API_ORIGIN__ : undefined
+      const candidates = [
+        published,
+        boot && (boot.origin ?? boot.apiOrigin ?? boot.baseUrl),
+        typeof location !== 'undefined' ? location.origin : undefined,
+        socketOrigin(),
+        boot && boot.url,
+      ].filter(hasUsablePort)
+      if (candidates.length === 0) {
+        throw new Error('memory-plus: no HTTP origin with a port for the API channel')
+      }
+      return new URL(`/api/${path}`, candidates[0]).toString()
+    }
 
     const LAYER_LABEL = {
       'user-rule': '用户规则',
@@ -30,6 +135,29 @@ window.__ModuleLoader__.load({
       skill: '技能',
     }
     const LAYER_ORDER = ['user-rule', 'project-rule', 'project-note', 'skill', 'daily', 'weekly']
+    /** What each layer means and how it is treated, shown when hovering an entry row. */
+    const LAYER_HINT = {
+      'user-rule': '你明确说过的偏好与要求，跨项目通用，永不衰减，召回优先级最高。',
+      'project-rule': '这个项目的约定与约束，只在当前工作区生效，永不衰减。',
+      'project-note': '关于这个项目的持久知识，会随时间和新信息衰减。',
+      daily: '当天从对话里沉淀的事实，衰减最快，主要服务最近几轮。',
+      weekly: '一周内的归纳，比每日日志衰减慢，用于跨天的连续上下文。',
+      skill: '可复用的操作步骤或方法，衰减慢，适合反复调用。',
+    }
+    /** One multi-line explanation for an entry row: layer, provenance, topic, recency. */
+    function entryHint(entry) {
+      const parts = []
+      const layer = LAYER_LABEL[entry.layer] ?? entry.layer
+      parts.push(`层级：${layer}`)
+      const layerHint = LAYER_HINT[entry.layer]
+      if (layerHint) parts.push(layerHint)
+      if (entry.topic) parts.push(`主题：${entry.topic}`)
+      if (entry.scope) parts.push(`范围：${entry.scope === 'project' ? '当前项目' : '全局（跨项目）'}`)
+      if (typeof entry.support === 'number') parts.push(`佐证次数：${entry.support}`)
+      if (typeof entry.confidence === 'number') parts.push(`置信度：${entry.confidence}`)
+      if (entry.updatedAt) parts.push(`更新：${shortDate(entry.updatedAt)}`)
+      return parts.join('\n')
+    }
     const PART_LABEL = {
       layer: '层级', recency: '新鲜', lexical: '词面', confidence: '置信', pinned: '置顶', topic: '主题',
     }
@@ -40,7 +168,9 @@ window.__ModuleLoader__.load({
       { id: 'entries', label: '条目', title: '条目', sub: '按层过滤、按文本搜索，最近更新的排在前面' },
       { id: 'recall', label: '召回', title: '召回', sub: '上一次唤起的选择、打分构成与被丢弃的原因' },
       { id: 'distill', label: '沉淀', title: '沉淀', sub: '每轮对话结束后由子代理写入的结果' },
+      { id: 'settings', label: '参数', title: '参数', sub: '所有阈值与开关都在这里调整，保存后立即生效' },
     ]
+    const SETTINGS_ROUTE = 'memory-plus.settings'
 
     function shortDate(value) {
       if (!value) return ''
@@ -62,7 +192,7 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         if (typeof document === 'undefined' || document.getElementById(STYLE_ID)) return undefined
         let cancelled = false
-        fetch(STYLE_ROUTE, { credentials: 'same-origin', headers: { accept: 'text/css' } })
+        fetch(apiUrl(STYLE_ROUTE), { credentials: 'include', headers: { accept: 'text/css' } })
           .then((response) => (response.ok ? response.text() : null))
           .then((css) => {
             if (cancelled || !css || document.getElementById(STYLE_ID)) return
@@ -219,7 +349,16 @@ window.__ModuleLoader__.load({
                 h('span', { className: 'gy-item-text' },
                   entry.text,
                   entry.topic ? h('span', { className: 'gy-muted' }, `　· ${entry.topic}`) : null),
-                h('span', { className: 'gy-item-date' }, shortDate(entry.updatedAt)),
+                h('span', { className: 'gy-item-date' },
+                  shortDate(entry.updatedAt),
+                  // Only the marker explains the row; a title on the row itself would pop up
+                  // whenever the pointer crosses the text and fight with this tooltip.
+                  h('span', {
+                    className: 'gy-item-help',
+                    title: entryHint(entry),
+                    'aria-label': entryHint(entry),
+                    tabIndex: 0,
+                  }, '?')),
               ))),
       )
     }
@@ -333,6 +472,152 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /**
+     * Parameter editor. The host settings page is disabled in this profile, so the view
+     * carries its own: every threshold is a row, a change is one PATCH-style write, and
+     * the server validates the type and bounds before it is persisted.
+     */
+    function SettingsPage() {
+      const [state, setState] = useState({ phase: 'loading', groups: [], error: null })
+      const [draft, setDraft] = useState({})
+      const [busy, setBusy] = useState({})
+      const [flash, setFlash] = useState(null)
+
+      const load = useCallback(() => {
+        // The view transport first: it works in both the browser tab and the desktop window.
+        callRpc('settings')
+          .then((payload) => setState({ phase: 'ready', groups: payload.groups ?? [], error: null }))
+          .catch(() =>
+            fetch(apiUrl(SETTINGS_ROUTE), { credentials: 'include', headers: { accept: 'application/json' } })
+              .then((response) => (response.ok ? response.json() : Promise.reject(new Error('HTTP ' + response.status))))
+              .then((payload) => setState({ phase: 'ready', groups: payload.groups ?? [], error: null }))
+              .catch((error) => {
+                const snapshot = injectedSnapshot()
+                if (snapshot && Array.isArray(snapshot.settings)) {
+                  setState({ phase: 'ready', groups: snapshot.settings, error: null, fromSnapshot: true })
+                  return
+                }
+                setState({ phase: 'error', groups: [], error: String(error.message ?? error) })
+              }),
+          )
+      }, [])
+
+      useEffect(() => { load() }, [load])
+
+      const save = useCallback((item, raw) => {
+        setBusy((prev) => ({ ...prev, [item.key]: true }))
+        const write = (key, value) => callRpc('set', { body: { key, value } })
+        write(item.key, raw)
+          .catch(() =>
+            fetch(apiUrl(SETTINGS_ROUTE), {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ key: item.key, value: raw }),
+            }).then((response) => response.json().then((body) => {
+              if (!response.ok || body?.ok !== true) throw new Error(String(body?.error ?? `HTTP ${response.status}`))
+              return body
+            })),
+          )
+          .then((body) => {
+            // Reflect the stored value: the server coerced it, so "0.70" becomes 0.7.
+            setFlash({ ok: true, text: item.label + ' 已保存为 ' + String(body.value) })
+            setDraft((prev) => { const next = { ...prev }; delete next[item.key]; return next })
+            if (Array.isArray(body.groups)) {
+              setState({ phase: 'ready', groups: body.groups, error: null })
+            }
+          })
+          .catch((error) => {
+            setFlash({ ok: false, text: item.label + '：' + String(error.message ?? error) })
+            // Put the rejected value back so the field never shows an unsaved edit as if it
+            // had been stored.
+            setDraft((prev) => { const next = { ...prev }; delete next[item.key]; return next })
+          })
+          .finally(() => setBusy((prev) => ({ ...prev, [item.key]: false })))
+      }, [])
+
+      // Auto-save: a checkbox commits at once, typing commits after a short pause so a
+      // multi-digit number is written once instead of once per keystroke.
+      const timers = useRef({})
+      const change = useCallback((item, raw, immediate) => {
+        setDraft((prev) => ({ ...prev, [item.key]: raw }))
+        const pending = timers.current[item.key]
+        if (pending) clearTimeout(pending)
+        if (immediate) {
+          delete timers.current[item.key]
+          save(item, raw)
+          return
+        }
+        timers.current[item.key] = setTimeout(() => {
+          delete timers.current[item.key]
+          save(item, raw)
+        }, 600)
+      }, [save])
+
+      useEffect(() => () => {
+        for (const timer of Object.values(timers.current)) clearTimeout(timer)
+      }, [])
+
+      if (state.phase === 'loading') return h('div', { className: 'gy-loading' }, '正在读取参数…')
+      if (state.phase === 'error') return h('div', { className: 'gy-error' }, '读取参数失败：' + state.error)
+
+      return h('div', { className: 'gy-main-inner' },
+        state.fromSnapshot
+          ? h('div', { className: 'gy-flash' },
+              '数据接口暂不可用，下面是打开本页时的参数快照；保存会尝试走本地通道。')
+          : null,
+        flash ? h('div', { className: flash.ok ? 'gy-flash' : 'gy-flash gy-flash-error' }, flash.text) : null,
+        state.groups.map((group) => h('div', { key: group.id, className: 'gy-param-group' },
+          h(Section, { title: group.label, count: String(group.items.length) }),
+          h('div', { className: 'gy-param-list' },
+            group.items.map((item) => {
+              const value = Object.prototype.hasOwnProperty.call(draft, item.key) ? draft[item.key] : item.value
+              const onChange = (event) => {
+                const next = item.type === 'boolean' ? event.target.checked : event.target.value
+                // Checkboxes commit immediately; typed values wait for the pause.
+                change(item, next, item.type === 'boolean')
+              }
+              return h('div', {
+                className: item.hint ? 'gy-param-row gy-param-row-hinted' : 'gy-param-row',
+                key: item.key,
+                'data-saving': busy[item.key] === true ? 'true' : 'false',
+              },
+                h('label', { className: 'gy-param-label' },
+                  h('span', { className: 'gy-param-text' }, item.label),
+                  // The hint belongs to the marker alone: it is anchored to the marker and
+                  // opens only from it, so the pointer crossing the row does nothing.
+                  item.hint
+                    ? h('span', { className: 'gy-param-helpwrap' },
+                        h('span', {
+                          className: 'gy-param-help',
+                          'aria-label': item.hint,
+                          tabIndex: 0,
+                        }, '?'),
+                        h('div', { className: 'gy-param-tip', role: 'tooltip' }, item.hint),
+                      )
+                    : null,
+                ),
+                item.type === 'boolean'
+                  ? h('input', { type: 'checkbox', className: 'gy-param-check', checked: value === true, onChange })
+                  : h('input', {
+                      type: item.type === 'string' ? 'text' : 'number',
+                      className: 'gy-param-input',
+                      value: value === null || value === undefined ? '' : String(value),
+                      min: item.min,
+                      max: item.max,
+                      step: item.step,
+                      onChange,
+                    }),
+                // No save button: the row saves itself, and this slot shows that state.
+                h('span', { className: 'gy-param-state', 'aria-live': 'polite' },
+                  busy[item.key] ? '保存中…' : ''),
+              )
+            }),
+          ),
+        )),
+      )
+    }
+
     function MemoryView(props) {
       const sessionId = props?.sessionId ?? props?.session?.id ?? null
       const anchorRef = useRef(null)
@@ -365,14 +650,28 @@ window.__ModuleLoader__.load({
 
       useEffect(() => {
         const controller = new AbortController()
-        const url = sessionId ? `${ROUTE}?session=${encodeURIComponent(sessionId)}` : ROUTE
-        fetch(url, { signal: controller.signal, headers: { accept: 'application/json' }, credentials: 'same-origin' })
-          .then((response) => (response.ok ? response.json() : Promise.reject(new Error(`HTTP ${response.status}`))))
-          .then((data) => setState({ phase: 'ready', data, error: null }))
-          .catch((error) => {
+        const query = sessionId ? `?session=${encodeURIComponent(sessionId)}` : ''
+        // The view transport first: it carries its own token and CORS headers, so it works
+        // in the desktop window where a cross-site request cannot present the session cookie.
+        callRpc('overview', sessionId ? { session: sessionId } : undefined)
+          .then((payload) => {
             if (controller.signal.aborted) return
-            setState({ phase: 'error', data: null, error: String(error?.message ?? error) })
+            setState({ phase: 'ready', data: payload.overview, error: null })
           })
+          .catch(() =>
+            fetch(apiUrl(ROUTE) + query, { signal: controller.signal, headers: { accept: 'application/json' }, credentials: 'include' })
+              .then((response) => (response.ok ? response.json() : Promise.reject(new Error(`HTTP ${response.status}`))))
+              .then((data) => setState({ phase: 'ready', data, error: null }))
+              .catch((error) => {
+                if (controller.signal.aborted) return
+                const snapshot = injectedSnapshot()
+                if (snapshot && snapshot.overview) {
+                  setState({ phase: 'ready', data: snapshot.overview, error: null, fromSnapshot: true })
+                  return
+                }
+                setState({ phase: 'error', data: null, error: String(error?.message ?? error) })
+              }),
+          )
         return () => controller.abort()
       }, [sessionId, tick])
 
@@ -389,15 +688,27 @@ window.__ModuleLoader__.load({
 
       const body = state.phase === 'loading'
         ? h('div', { className: 'gy-loading' }, '正在读取记忆…')
-        : state.phase === 'error'
-          ? h('div', { className: 'gy-error' }, `读取失败：${state.error}`)
-          : page === 'entries'
-            ? h(EntriesPage, { data })
-            : page === 'recall'
-              ? h(RecallPage, { data })
-              : page === 'distill'
-                ? h(DistillPage, { data })
-                : h(OverviewPage, { data })
+        : page === 'settings'
+          // The editor loads its own data and must render even when the memory snapshot
+          // failed, so it is decided before the memory error branch.
+          ? h(SettingsPage, null)
+          : state.phase === 'error'
+            ? h('div', { className: 'gy-error' }, `读取失败：${state.error}`)
+            : h('div', null,
+              // The desktop window cannot reach /api, so the view renders the snapshot the
+              // Host injected and says so rather than pretending it is live.
+              state.fromSnapshot
+                ? h('div', { className: 'gy-flash' },
+                    '数据接口暂不可用，下面是打开本页时的记忆快照；刷新页面可更新。')
+                : null,
+              page === 'entries'
+                ? h(EntriesPage, { data })
+                : page === 'recall'
+                  ? h(RecallPage, { data })
+                  : page === 'distill'
+                    ? h(DistillPage, { data })
+                    : h(OverviewPage, { data }),
+            )
 
       const content = h('div', { className: 'gy-shell' },
         h('nav', { className: 'gy-nav' },

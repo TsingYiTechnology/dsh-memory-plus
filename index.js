@@ -6,6 +6,9 @@
  * See docs/ARCHITECTURE.md and docs/DETAIL.md.
  */
 import z from '@deepseek-ai/schemastery'
+import { appendFileSync, mkdirSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { MemoryEngine } from './lib/engine.js'
 import {
   DISTILL_LIMITS,
@@ -29,7 +32,10 @@ export const name = 'memory-plus'
  * `sessionQuery`) are looked up through `ctx.get()` at their use sites so the plugin
  * still activates in a profile that lacks them.
  */
-export const inject = ['agents', 'sessions', 'workingDirectory', 'systemPrompt', 'tools', 'commands']
+// `connection` is listed so activation waits for the transport: every route registration
+// belongs to the caller's fiber, and registering from a nested `ctx.inject` callback gave
+// us routes that reported success yet never reached the registry.
+export const inject = ['agents', 'sessions', 'workingDirectory', 'systemPrompt', 'tools', 'commands', 'connection']
 
 export const Config = z.object({
   /** Master switch: turning this off removes every listener. */
@@ -110,7 +116,7 @@ export const Config = z.object({
         daily: z.number().min(0).max(1).default(LAYER_WEIGHTS.daily),
       })
       .default(LAYER_WEIGHTS),
-    /** Days until each layer's recency weight halves; rules never decay. */
+    /** Days until each layer's recency weight halves; 0 means the layer never decays. */
     halfLifeDays: z
       .object({
         'user-rule': z.number().min(0).default(HALF_LIFE_DAYS['user-rule']),
@@ -144,6 +150,8 @@ export const Config = z.object({
     minTurnChars: z.number().step(1).min(0).max(10000).default(DISTILL_LIMITS.minTurnChars),
     /** Fall back to deterministic rules when the subagent fails. */
     fallbackToRules: z.boolean().default(true),
+    /** Archive each distillation child session once it has finished. */
+    archiveSubagent: z.boolean().default(true),
   }),
 
   gate: z.object({
@@ -285,7 +293,42 @@ export const Config = z.object({
  * or unloading the plugin removes all listeners and timers.
  */
 export function apply(ctx, config) {
-  if (config.enabled === false) return
+  // Leave a trace on disk before anything can fail: when the view reports 404s, the
+  // first question is whether apply() ran at all, and the Host's console is not
+  // reachable from here. Static imports only — this file is an ES module, so `require`
+  // would throw a ReferenceError and take the whole plugin down with it.
+  const mark = (stage) => {
+    try {
+      const dir = join(homedir(), '.dsh-memory', '_meta')
+      mkdirSync(dir, { recursive: true })
+      appendFileSync(join(dir, 'activation.log'), `${new Date().toISOString()} ${stage}\n`, 'utf8')
+    } catch {
+      // A diagnostic must never be the reason activation fails.
+    }
+  }
+  mark('apply:enter')
+  if (config.enabled === false) {
+    mark('apply:disabled')
+    return
+  }
   const engine = new MemoryEngine(ctx, config)
-  ctx.effect(() => engine.start())
+  // Activation must survive a failing optional surface: start() guards its own stages, and
+  // this is the last line of defence. A throw here would discard the plugin's fiber, which
+  // also removes every registration the plugin made — including the HTTP routes.
+  ctx.effect(() => {
+    let disposer
+    try {
+      disposer = engine.start()
+    } catch (error) {
+      mark(`apply:start-failed ${String(error)}`)
+    }
+    return () => {
+      try {
+        disposer?.()
+      } catch {
+        // Teardown of an already-broken activation must not throw either.
+      }
+    }
+  })
+  mark('apply:exit')
 }

@@ -132,6 +132,30 @@ test('the route registrar returns a disposer array, never a single disposer', ()
   assert.equal(last, 'disposers', `the registrar must end by returning the list, not ${last}`)
 })
 
+test('the Host publishes a snapshot the desktop window can render', () => {
+  // The desktop window runs the page under an application origin, so Electron withholds the
+  // localhost cookie, the carrier answers 401 and, with no CORS headers on that 401, the
+  // browser can only report "Failed to fetch". The snapshot is the surface-independent path.
+  assert.match(engine, /__GY_MEMORY_SNAPSHOT__/, 'the Host injects a snapshot global')
+  assert.match(engine, /#refreshSnapshot\(\)/, 'the snapshot is rebuilt, not captured once')
+  assert.match(engine, /this\.snapshot = \{/, 'the snapshot carries the view payload')
+  assert.match(engine, /describeSettings\(this\.config\)/, 'the snapshot includes the settings list')
+})
+
+test('the client falls back to the injected snapshot when the route is unreachable', () => {
+  assert.match(client, /function injectedSnapshot\(\)/, 'one reader for the injected payload')
+  assert.match(client, /window\.__GY_MEMORY_SNAPSHOT__/, 'the client reads the published global')
+  // Both the memory view and the parameter editor must survive a failed request.
+  const fallbacks = [...client.matchAll(/snapshot\.overview|snapshot\.settings/g)].map((match) => match[0])
+  assert.ok(fallbacks.includes('snapshot.overview'), 'the memory view falls back')
+  assert.ok(fallbacks.includes('snapshot.settings'), 'the parameter editor falls back')
+  assert.match(client, /fromSnapshot/, 'the view marks snapshot data so it can say so')
+})
+
+test('a snapshot-sourced write failure explains what to do', () => {
+  assert.match(client, /当前窗口无法写入配置/, 'the editor explains the desktop limitation')
+})
+
 console.log(`\n${passed} passed, ${failures.length} failed`)
 if (failures.length > 0) {
   for (const failure of failures) console.error(failure.error)

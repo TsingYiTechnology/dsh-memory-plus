@@ -56,6 +56,20 @@ window.__ModuleLoader__.load({
       return undefined
     }
 
+    /**
+     * The payload the Host injected into this document, if any.
+     *
+     * The desktop window serves the page from an application origin, so its requests are
+     * cross-site and Electron withholds the localhost session cookie: the carrier answers
+     * 401, and a 401 carries no CORS headers, so the browser can only say "Failed to
+     * fetch". The Host publishes a snapshot into the page at render time, and the view
+     * falls back to it whenever the live route is unreachable.
+     */
+    function injectedSnapshot() {
+      const value = typeof window !== 'undefined' ? window.__GY_MEMORY_SNAPSHOT__ : undefined
+      return value && typeof value === 'object' ? value : null
+    }
+
     function apiUrl(path) {
       const boot = typeof window !== 'undefined' ? window.__DSH_BOOT__ : undefined
       const published = typeof window !== 'undefined' ? window.__GY_MEMORY_API_ORIGIN__ : undefined
@@ -401,7 +415,14 @@ window.__ModuleLoader__.load({
         fetch(apiUrl(SETTINGS_ROUTE), { credentials: 'include', headers: { accept: 'application/json' } })
           .then((response) => (response.ok ? response.json() : Promise.reject(new Error('HTTP ' + response.status))))
           .then((payload) => setState({ phase: 'ready', groups: payload.groups ?? [], error: null }))
-          .catch((error) => setState({ phase: 'error', groups: [], error: String(error.message ?? error) }))
+          .catch((error) => {
+            const snapshot = injectedSnapshot()
+            if (snapshot && Array.isArray(snapshot.settings)) {
+              setState({ phase: 'ready', groups: snapshot.settings, error: null, fromSnapshot: true })
+              return
+            }
+            setState({ phase: 'error', groups: [], error: String(error.message ?? error) })
+          })
       }, [])
 
       useEffect(() => { load() }, [load])
@@ -425,7 +446,17 @@ window.__ModuleLoader__.load({
             setDraft((prev) => { const next = { ...prev }; delete next[item.key]; return next })
             load()
           })
-          .catch((error) => setFlash({ ok: false, text: item.label + '：' + String(error.message ?? error) }))
+          .catch((error) => {
+            // Writing needs the HTTP route: the desktop window cannot authenticate a
+            // cross-site request, so say what to do instead of reporting a bare failure.
+            const snapshotOnly = injectedSnapshot() !== null
+            setFlash({
+              ok: false,
+              text: snapshotOnly
+                ? item.label + '：当前窗口无法写入配置，请在浏览器中打开同一地址修改'
+                : item.label + '：' + String(error.message ?? error),
+            })
+          })
           .finally(() => setBusy((prev) => ({ ...prev, [item.key]: false })))
       }, [draft, load])
 
@@ -433,6 +464,10 @@ window.__ModuleLoader__.load({
       if (state.phase === 'error') return h('div', { className: 'gy-error' }, '读取参数失败：' + state.error)
 
       return h('div', { className: 'gy-main-inner' },
+        state.fromSnapshot
+          ? h('div', { className: 'gy-flash' },
+              '当前窗口无法连接数据接口，显示的是打开本页时的参数快照；修改需要在浏览器中打开同一地址。')
+          : null,
         flash ? h('div', { className: flash.ok ? 'gy-flash' : 'gy-flash gy-flash-error' }, flash.text) : null,
         state.groups.map((group) => h('div', { key: group.id, className: 'gy-param-group' },
           h(Section, { title: group.label, count: String(group.items.length) }),
@@ -507,6 +542,13 @@ window.__ModuleLoader__.load({
           .then((data) => setState({ phase: 'ready', data, error: null }))
           .catch((error) => {
             if (controller.signal.aborted) return
+            // The desktop window cannot reach /api (cross-site cookie, no CORS on 401), so
+            // render the snapshot the Host injected instead of showing a hard failure.
+            const snapshot = injectedSnapshot()
+            if (snapshot && snapshot.overview) {
+              setState({ phase: 'ready', data: snapshot.overview, error: null, fromSnapshot: true })
+              return
+            }
             setState({ phase: 'error', data: null, error: String(error?.message ?? error) })
           })
         return () => controller.abort()
@@ -531,13 +573,21 @@ window.__ModuleLoader__.load({
           ? h(SettingsPage, null)
           : state.phase === 'error'
             ? h('div', { className: 'gy-error' }, `读取失败：${state.error}`)
-            : page === 'entries'
-              ? h(EntriesPage, { data })
-              : page === 'recall'
-                ? h(RecallPage, { data })
-                : page === 'distill'
-                  ? h(DistillPage, { data })
-                  : h(OverviewPage, { data })
+            : h('div', null,
+              // The desktop window cannot reach /api, so the view renders the snapshot the
+              // Host injected and says so rather than pretending it is live.
+              state.fromSnapshot
+                ? h('div', { className: 'gy-flash' },
+                    '当前窗口无法连接数据接口，显示的是打开本页时的快照；刷新页面可更新。')
+                : null,
+              page === 'entries'
+                ? h(EntriesPage, { data })
+                : page === 'recall'
+                  ? h(RecallPage, { data })
+                  : page === 'distill'
+                    ? h(DistillPage, { data })
+                    : h(OverviewPage, { data }),
+            )
 
       const content = h('div', { className: 'gy-shell' },
         h('nav', { className: 'gy-nav' },

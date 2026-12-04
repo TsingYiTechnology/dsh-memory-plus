@@ -150,6 +150,8 @@ export const Config = z.object({
     minTurnChars: z.number().step(1).min(0).max(10000).default(DISTILL_LIMITS.minTurnChars),
     /** Fall back to deterministic rules when the subagent fails. */
     fallbackToRules: z.boolean().default(true),
+    /** Archive each distillation child session once it has finished. */
+    archiveSubagent: z.boolean().default(true),
   }),
 
   gate: z.object({

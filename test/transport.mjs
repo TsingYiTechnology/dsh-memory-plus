@@ -99,6 +99,23 @@ test('the route method proves registration by reading the registry back', () => 
   assert.match(engine, /fetchRoutes/, 'registration is verified against the live registry')
 })
 
+test('each route path is registered exactly once', () => {
+  // The registry is keyed by path, so a second row for the same path throws
+  // "exact Fetch route ... is already registered" and aborts the entire registration
+  // block — which is how GET and POST on /settings silently killed every route.
+  const paths = [...engine.matchAll(/path: '(\/api\/[^']+)'/g)].map((match) => match[1])
+  assert.ok(paths.length >= 4, 'several routes are registered')
+  const duplicates = paths.filter((path, index) => paths.indexOf(path) !== index)
+  assert.deepEqual(duplicates, [], `duplicate route paths: ${duplicates.join(', ')}`)
+})
+
+test('the settings route serves both verbs from one registration', () => {
+  const block = /path: '\/api\/memory-plus\.settings',[\s\S]{0,120}?methods: (\[[^\]]*\])/.exec(engine)
+  assert.ok(block, 'the settings route is registered')
+  assert.match(block[1], /GET/)
+  assert.match(block[1], /POST/)
+})
+
 console.log(`\n${passed} passed, ${failures.length} failed`)
 if (failures.length > 0) {
   for (const failure of failures) console.error(failure.error)

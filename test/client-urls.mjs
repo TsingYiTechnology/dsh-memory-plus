@@ -31,7 +31,11 @@ test('the client resolves API URLs through one helper', () => {
   const fetches = [...source.matchAll(/fetch\(([^,)]+)/g)].map((match) => match[1].trim())
   assert.ok(fetches.length >= 3, 'the view performs several fetches')
   for (const target of fetches) {
-    assert.ok(target.startsWith('apiUrl('), `fetch target ${target} must be absolute`)
+    // Either the /api helper or the token-authenticated view transport; never a bare path.
+    assert.ok(
+      target.startsWith('apiUrl(') || target.startsWith('`${rpc.url}'),
+      `fetch target ${target} must be absolute`,
+    )
   }
 })
 

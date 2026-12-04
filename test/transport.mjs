@@ -152,8 +152,20 @@ test('the client falls back to the injected snapshot when the route is unreachab
   assert.match(client, /fromSnapshot/, 'the view marks snapshot data so it can say so')
 })
 
-test('a snapshot-sourced write failure explains what to do', () => {
-  assert.match(client, /当前窗口无法写入配置/, 'the editor explains the desktop limitation')
+test('the view transport is token-authenticated and serves both verbs', () => {
+  // The desktop window cannot present the loopback session cookie, so the view has its own
+  // route: registered directly on the web server, authenticated by an injected token,
+  // answering with its own CORS policy. Without it, writes are impossible in that window.
+  const rpc = readFileSync('lib/rpc-route.js', 'utf8')
+  assert.match(rpc, /export const RPC_PATH = '\/memory-plus\.rpc'/, 'a route outside /api, so no carrier shadow')
+  assert.match(rpc, /randomBytes\(/, 'the token is unpredictable')
+  assert.match(rpc, /access-control-allow-origin/, 'the route answers its own CORS')
+  assert.match(rpc, /loopback-only|isLoopback/, 'only local peers are admitted')
+  assert.match(rpc, /'set'/, 'the route can write configuration')
+  assert.match(rpc, /configEditor/, 'writes go through the documented config editor')
+  assert.match(engine, /__GY_MEMORY_RPC__/, 'the page receives the endpoint and token')
+  assert.match(client, /__GY_MEMORY_RPC__/, 'the client reads them')
+  assert.match(client, /text\/plain/, 'writes use a CORS-safelisted content type, so no preflight')
 })
 
 console.log(`\n${passed} passed, ${failures.length} failed`)

@@ -116,6 +116,22 @@ test('the settings route serves both verbs from one registration', () => {
   assert.match(block[1], /POST/)
 })
 
+test('the route registrar returns a disposer array, never a single disposer', () => {
+  // Flattening the nested callback left a `return overview` in the method body, so the
+  // registrar returned one disposer function. The caller does
+  // `disposers.push(...this.#registerOverviewRoute())`, which threw
+  // "Spread syntax requires ...iterable[Symbol.iterator] to be a function", activation
+  // aborted, and the fiber teardown removed the routes registered moments earlier.
+  const start = engine.indexOf('#registerOverviewRoute() {')
+  assert.ok(start >= 0)
+  const end = engine.indexOf('\n  /**', start)
+  const body = engine.slice(start, end > 0 ? end : engine.length)
+  assert.ok(!/^\s*return overview\s*$/m.test(body), 'the registrar must not return a single disposer')
+  const returns = [...body.matchAll(/return\s+([^\n(]+)/g)].map((match) => match[1].trim())
+  const last = returns[returns.length - 1]
+  assert.equal(last, 'disposers', `the registrar must end by returning the list, not ${last}`)
+})
+
 console.log(`\n${passed} passed, ${failures.length} failed`)
 if (failures.length > 0) {
   for (const failure of failures) console.error(failure.error)

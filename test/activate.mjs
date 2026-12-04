@@ -10,7 +10,7 @@
  * `sessions`, `agents`, `workingDirectory`, `systemPrompt`, `tools`, `commands`, `logger`.
  */
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -114,6 +114,19 @@ async function test(name, fn) {
 
 process.env.HOME = root
 process.env.USERPROFILE = root
+// The engine traces activation stages to <home>/.dsh-memory/_meta/routes.log. Creating the
+// directory makes those traces observable here, which is how this suite can assert that
+// activation *completed* rather than merely "did not throw".
+await mkdir(join(root, '.dsh-memory', '_meta'), { recursive: true })
+
+/** Read the activation trace the engine has written so far. */
+async function traceLog() {
+  try {
+    return await readFile(join(root, '.dsh-memory', '_meta', 'routes.log'), 'utf8')
+  } catch {
+    return ''
+  }
+}
 
 let module
 await test('the plugin entry imports without throwing', async () => {
@@ -137,8 +150,9 @@ await test('apply() runs to completion against a minimal context', async () => {
     ui: { diagnostics: false, wizard: false },
   }
   module.apply(ctx, config)
-  assert.ok(listeners.length > 0, 'apply registered listeners through start()')
-  assert.ok(registrations.length > 0, 'apply registered tools or commands')
+  const log = await traceLog()
+  assert.match(log, /start:exit/, 'activation reached its final stage')
+  assert.ok(!/apply:start-failed/.test(log), 'start() did not throw')
 })
 
 await test('apply() honours the master switch', async () => {

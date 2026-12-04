@@ -21,8 +21,24 @@ function fakeContext() {
   const effects = []
   const listeners = []
   const registrations = []
+  const fetchRoutes = new Map()
+  const connection = {
+    fetch: {
+      register(route) {
+        // Mirror the real service: one path may be registered once, and the insertion is
+        // what "registered" means — a returned disposer alone proves nothing.
+        if (fetchRoutes.has(route.path)) throw new Error(`already registered: ${route.path}`)
+        fetchRoutes.set(route.path, route)
+        registrations.push({ kind: 'route', path: route.path })
+        return () => { fetchRoutes.delete(route.path) }
+      },
+    },
+    fetchRoutes,
+    authenticatedUrl: (url) => url,
+  }
   const base = {
     logger: { warn() {}, info() {}, error() {} },
+    connection,
     effect(fn) {
       const disposer = typeof fn === 'function' ? fn() : undefined
       effects.push(disposer)
@@ -38,16 +54,7 @@ function fakeContext() {
       return () => {}
     },
     get(name) {
-      if (name === 'connection') {
-        return {
-          fetch: {
-            register(route) {
-              registrations.push(route)
-              return () => {}
-            },
-          },
-        }
-      }
+      if (name === 'connection') return connection
       if (name === 'tokenMeter') return { contextPressure: () => ({ pressureTokens: 0, contextWindow: 1000 }) }
       if (name === 'subagents') return { getProvider: () => undefined }
       if (name === 'schedule') return undefined
@@ -139,6 +146,33 @@ await test('apply() honours the master switch', async () => {
   module.apply(ctx, { enabled: false })
   assert.equal(listeners.length, 0)
   assert.equal(registrations.length, 0)
+})
+
+await test('a throwing optional stage does not remove the routes', async () => {
+  // The failure that cost the most time: a stage after route registration threw, start()
+  // aborted, the plugin fiber was discarded, and the routes registered a moment earlier
+  // vanished. Every request then answered "not found" while the trace looked healthy.
+  const { ctx, registrations } = fakeContext()
+  const realOn = ctx.on
+  ctx.on = (name, handler) => {
+    if (name === 'webserver/index-inject') throw new Error('stage boom')
+    return realOn(name, handler)
+  }
+  const config = {
+    enabled: true,
+    store: { globalRoot: join(root, '.dsh-memory'), projectDirName: '.dsh-memory', useProjectRoot: true },
+    recall: { enabled: true },
+    distill: { enabled: true },
+    relations: { enabled: true },
+    reminders: { enabled: true },
+    astra: { enabled: true },
+    gate: {},
+    ui: { diagnostics: false, wizard: false },
+  }
+  module.apply(ctx, config)
+  const routes = registrations.filter((entry) => entry.kind === 'route').map((entry) => entry.path)
+  assert.ok(routes.includes('/api/memory-plus.overview'), 'the overview route survives a failing stage')
+  assert.ok(routes.includes('/api/memory-plus.settings'), 'the settings route survives a failing stage')
 })
 
 await rm(root, { recursive: true, force: true })

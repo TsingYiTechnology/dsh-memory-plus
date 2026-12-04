@@ -310,6 +310,23 @@ export function apply(ctx, config) {
     return
   }
   const engine = new MemoryEngine(ctx, config)
-  ctx.effect(() => engine.start())
+  // Activation must survive a failing optional surface: start() guards its own stages, and
+  // this is the last line of defence. A throw here would discard the plugin's fiber, which
+  // also removes every registration the plugin made — including the HTTP routes.
+  ctx.effect(() => {
+    let disposer
+    try {
+      disposer = engine.start()
+    } catch (error) {
+      mark(`apply:start-failed ${String(error)}`)
+    }
+    return () => {
+      try {
+        disposer?.()
+      } catch {
+        // Teardown of an already-broken activation must not throw either.
+      }
+    }
+  })
   mark('apply:exit')
 }

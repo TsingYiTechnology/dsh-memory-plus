@@ -344,18 +344,21 @@ window.__ModuleLoader__.load({
         shown.length === 0
           ? h(Empty, { title: '没有匹配的条目', body: query ? '换个关键词试试。' : '还没有记忆。' })
           : h('div', { className: 'gy-list' },
-              shown.map((entry) => h('div', {
-                className: 'gy-item gy-item-hinted',
-                key: entry.id,
-                title: entryHint(entry),
-              },
+              shown.map((entry) => h('div', { className: 'gy-item', key: entry.id },
                 h('span', { className: 'gy-chip', 'data-layer': entry.layer }, LAYER_LABEL[entry.layer] ?? entry.layer),
                 h('span', { className: 'gy-item-text' },
                   entry.text,
                   entry.topic ? h('span', { className: 'gy-muted' }, `　· ${entry.topic}`) : null),
                 h('span', { className: 'gy-item-date' },
                   shortDate(entry.updatedAt),
-                  h('span', { className: 'gy-item-help', 'aria-hidden': 'true' }, '?')),
+                  // Only the marker explains the row; a title on the row itself would pop up
+                  // whenever the pointer crosses the text and fight with this tooltip.
+                  h('span', {
+                    className: 'gy-item-help',
+                    title: entryHint(entry),
+                    'aria-label': entryHint(entry),
+                    tabIndex: 0,
+                  }, '?')),
               ))),
       )
     }
@@ -549,14 +552,22 @@ window.__ModuleLoader__.load({
               return h('div', {
                 className: item.hint ? 'gy-param-row gy-param-row-hinted' : 'gy-param-row',
                 key: item.key,
-                // Native tooltip as the accessible fallback; the styled one below is visual.
-                title: item.hint ? `${item.label}\n${item.hint}` : item.key,
               },
                 h('label', { className: 'gy-param-label' },
                   h('span', { className: 'gy-param-text' }, item.label),
-                  item.hint ? h('span', { className: 'gy-param-help', 'aria-hidden': 'true' }, '?') : null,
+                  // The hint belongs to the marker alone: a row-wide title would fire at the
+                  // same time as this tooltip and the two would fight over the pointer.
+                  item.hint
+                    ? h('span', {
+                        className: 'gy-param-help',
+                        'aria-label': item.hint,
+                        tabIndex: 0,
+                      }, '?')
+                    : null,
+                  // Positioned against the row (its containing block sits outside the
+                  // label's overflow clip), so the label can stay ellipsised.
+                  item.hint ? h('div', { className: 'gy-param-tip' }, item.hint) : null,
                 ),
-                item.hint ? h('div', { className: 'gy-param-tip' }, item.hint) : null,
                 item.type === 'boolean'
                   ? h('input', { type: 'checkbox', className: 'gy-param-check', checked: value === true, onChange })
                   : h('input', {

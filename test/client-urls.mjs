@@ -78,6 +78,19 @@ test('every parameter row and entry row offers hover help', () => {
   assert.match(source, /LAYER_HINT/, 'each memory layer is explained, not just named')
 })
 
+test('hover help is triggered by the marker alone, not the whole row', () => {
+  // A row-wide title plus a row-wide hover rule fire while the pointer is still travelling
+  // toward the input, which reads as the tooltip flickering and fighting the native title.
+  const css = readFileSync('lib/panel-css.js', 'utf8')
+  assert.ok(!/\.gy-param-row-hinted:hover/.test(css), 'the parameter row does not open the tooltip')
+  assert.ok(!/\.gy-item-hinted/.test(css), 'the entry row has no hover rule of its own')
+  assert.match(css, /\.gy-param-help:hover\s*~\s*\.gy-param-tip/, 'the marker opens the tooltip')
+  assert.match(css, /\.gy-param-help:focus-visible/, 'keyboard focus opens it too')
+  assert.match(css, /\.gy-item-help:hover/, 'the entry marker reacts on its own')
+  assert.ok(!/title: item\.hint/.test(source), 'no row-level title competes with the tooltip')
+  assert.match(source, /title: entryHint\(entry\)/, 'the entry title lives on the marker')
+})
+
 console.log(`\n${passed} passed, ${failures.length} failed`)
 if (failures.length > 0) {
   for (const failure of failures) console.error(failure.error)

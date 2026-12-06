@@ -1,0 +1,6 @@
+# pnpm 10+ reads pnpm-specific settings from this file, not .npmrc.
+# One runtime dependency does not justify a symlink farm, and on Windows the
+# nested @deepseek-ai/cosmokit junction is not resolved through the top-level
+# @deepseek-ai/schemastery symlink. A flat layout makes the bare import work
+# identically locally and in CI.
+nodeLinker: hoisted

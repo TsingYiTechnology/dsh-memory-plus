@@ -4,7 +4,7 @@
 
 > 2026-12-06 更新：P3-26（2 个红测试）与 P3-27（无 CI）已在分支 `test/repair-and-ci` 修复（`3a40fac`、`2406a3b`），21/21 套件通过；下表保留审计时的原始判断。
 >
-> 2026-12-06 更新 2：P0-3（导出与脱敏）与 P0-5（保留期与读取扫描）已在分支 `feat/hygiene` 实现，P0 剩余 10 项。
+> 2026-12-06 更新 2：P0-1（技能层）与 P0-2（跨工具导入）已在分支 `feat/skills-import` 实现并接入设置页，P0 剩余 10 项；P0-12 里 `recall.layers.*`、`skills.*`、`import.*` 已暴露，`gate.customDenyRegex` 仍需配置文件。
 
 判定口径：只有**配置里有字段、界面/文档里有入口，但代码路径不存在或未接线**才计入“没做”。纯函数与已接线能力放在末尾“已完成基线”，避免重复劳动。
 
@@ -12,9 +12,9 @@
 
 | # | 缺口 | 证据 |
 |---|---|---|
-| 1 | **技能层完全没有落地**。面板有“技能”筛选项，权重、半衰期、`skills.promote/minSupport/minSessions/minConfidence` 都在，但读取器从不扫 `~/.dsh-memory/skills/`，也没有写入/晋升路径，技能条目永远不会出现 | `client.js:137`；`lib/store.js:258-309`（只读 rules/daily/weekly/notes）；`lib/paths.js:83`；`index.js:269` |
-| 2 | **跨工具导入未实现**。`import.scanOnFirstRun`、7 个源路径、`imports/` 目录都已定义，但没有扫描器、候选条目、审阅流程 | `index.js:255`；`lib/paths.js:86`；无对应 lib 模块 |
-| 3 | **导出与脱敏（已实现，`feat/hygiene`）**。`/memory export` 写 `_meta/export/<ts>/`，`redactOnExport` 决定是否经过 `redactSecrets`，manifest 记录大小、sha256 与命中的凭证类型 | `lib/export.js`；`lib/gate.js` 的 `redactSecrets`；`test/export.mjs` |
+| 1 | **技能层（已实现，`feat/skills-import`）**。`store` 读取 `skills/*.md` 为 `skill` 层；`memory_write(layer:"skill")` 可写；达到 `skills.minSupport/minSessions/minConfidence` 的日志事实自动晋升，原始日志保留 | `lib/skills.js`；`lib/store.js` 的 `writeSkill`；`test/skills.mjs` |
+| 2 | **跨工具导入（已实现，`feat/skills-import`）**。扫描 `import.sources` 到 `imports/<ts>/` 候选；`import.minConfidence` 区分项目符号（0.45）与段落（0.30）；`/memory review` 接受后才写入项目笔记，绝不进规则层 | `lib/importer.js`；`test/import.mjs` |
+| 3 | **导出与脱敏未实现**。`hygiene.redactOnExport` 有开关，没有 `/memory export` 或任何打包逻辑 | `index.js:283`；`lib/commands.js` 无 export 分支 |
 | 4 | **首启向导未实现**。`ui.wizard`、`_meta/wizard.json` 都已定义，客户端无向导组件，Host 也不读该文件 | `index.js:276`；`lib/paths.js:92`；`client.js` 无 wizard |
 | 5 | **保留期与读取扫描（已实现，`feat/hygiene`）**。超期 daily/weekly 日志移到 `archive/<layer>/`（归档而非删除，按 mtime 计龄）；读取时 `credentialScan` 过滤含凭证的条目并计数 | `lib/hygiene.js`；`lib/store.js` 的 `setCredentialScan`；`test/hygiene.mjs` |
 | 6 | **召回标记未实现**。`ui.recallBadges` 只在设置页出现，对话里没有任何“来自召回”的标记 | `index.js:280`；`client.js` 无 badge |
@@ -23,7 +23,7 @@
 | 9 | **提醒抽取开关无效**。`distill.extractReminders` 从未被读取；`reminders.extract` 也未接线，正则与模型抽取恒开，只受 `reminders.enabled` 控制 | `lib/distill.js:348`；`index.js:145,183` |
 | 10 | **`unattended` 只是展示位**。只在概览里回显，没有任何行为差异（该抑制的提示/通知并不存在） | `lib/overview.js:112`；全库仅此一处 |
 | 11 | **回收站与恢复缺失**。`_meta/trash` 只被创建从不写入；`/memory forget` 只追加墓碑，文件行不删、缓存只做内存失效，没有 restore | `lib/commands.js:132-141`；`lib/paths.js:88`；`lib/store.js:327-341` |
-| 12 | **设置页未覆盖全部配置键**。至少缺 `gate.customDenyRegex`、`recall.layers`、`astra.mode`、`astra.files`、`distill.extractReminders`、`import.*`、`skills.*`、部分 `hygiene.*`。`test/settings.mjs` 头注释声称“必须匹配 Config”，实际只校验 `SETTING_SPECS` 自身 | `lib/settings.js:35-125` 对照 `index.js:40-289` |
+| 12 | **设置页缺键**。`recall.layers.*`、`skills.*`、`import.*` 已暴露；`gate.customDenyRegex`（数组）、`astra.mode`、`astra.files`、`distill.extractReminders` 仍未暴露 | `lib/settings.js`；`client.js` 的 list 编辑器 |
 
 ## P1 治理与巩固（review 路线里的 M5/M6）
 

@@ -109,6 +109,25 @@ test('a hint explains behaviour, not the key spelling', () => {
   }
 })
 
+test('list values accept newlines or arrays and remove duplicates', () => {
+  const spec = { type: 'list' }
+  assert.deepEqual(coerceValue(spec, 'CLAUDE.md\nAGENTS.md\n\nCLAUDE.md'), {
+    ok: true,
+    value: ['CLAUDE.md', 'AGENTS.md'],
+  })
+  assert.deepEqual(coerceValue(spec, ['a', ' b ', 'a']), { ok: true, value: ['a', 'b'] })
+  assert.equal(coerceValue(spec, 42).ok, false)
+  assert.equal(coerceValue(spec, 'x'.repeat(1)).ok, true)
+})
+
+test('the import source list is editable and has a hint', () => {
+  const groups = describeSettings({ import: { sources: ['CLAUDE.md', 'AGENTS.md'] }, skills: {} })
+  const item = groups.flatMap((group) => group.items).find((entry) => entry.key === 'import.sources')
+  assert.equal(item.type, 'list')
+  assert.deepEqual(item.value, ['CLAUDE.md', 'AGENTS.md'])
+  assert.ok(item.hint.includes('扫描'))
+})
+
 test('specFor finds a spec and returns undefined for an unknown key', () => {
   assert.equal(specFor('recall.minLexical').type, 'number')
   assert.equal(specFor('recall.nope'), undefined)

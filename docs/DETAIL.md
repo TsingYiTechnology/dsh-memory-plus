@@ -36,7 +36,7 @@ The tab shows the store roots, entry counts by layer, the last recall's score br
   rules/user.md              user-level rules (prompt section)
   journal/daily/<date>.md    cross-project journal
   journal/weekly/<week>.md
-  archive/daily|weekly/      expired journals, moved here and never read by recall
+  skills/<topic>.md          durable how-to entries (manual or promoted)
   reminders/reminders.jsonl
   handoffs/<workspaceKey>/   multi-segment handoff notes
   imports/                   pending cross-tool imports (review before use)
@@ -59,7 +59,9 @@ The tab shows the store roots, entry counts by layer, the last recall's score br
 | `/memory audit [id]` | Entry list with support and last-activation time |
 | `/memory reminders` | Open deadlines with their due time |
 | `/memory handoff` | Show the newest handoff note |
-| `/memory export` | Write a portable snapshot under `_meta/export/<timestamp>/`; `hygiene.redactOnExport` controls credential redaction |
+| `/memory skills [promote]` | List skills, or promote facts that meet the `skills.*` thresholds |
+| `/memory import` | Scan `import.sources` into a reviewable batch under `imports/` |
+| `/memory review [accept\|reject <id...>]` | Review candidates; accepting writes project notes, never rules |
 | `/memory forget <id>` | Soft-delete into `_meta/trash` |
 | `/memory topics` | Topics formed by related memories, with the terms that name them |
 | `/memory related <id>` | Memories linked to one memory, and the keys that link them |
@@ -110,8 +112,8 @@ directory (`SIBLING`), or when one names the other as a dependency (`DEPENDS_ON`
 - A fact's identity is its normalized text, so the same conclusion restated on another day stays one entry with a growing evidence trail instead of becoming a duplicate.
 - Distillation needs a subagent provider (`spawn` by default). Without one it falls back to deterministic extraction of explicit user directives, marked with lower confidence.
 - The write gate rejects anything that looks like a credential instead of redacting it, so a fact pasted together with a key is dropped as a whole.
-- Read-path credential filtering hides a matching entry from recall, search and the tab, but never rewrites the journal file. Turning `hygiene.credentialScan` off shows those entries again.
-- Retention is based on file modification time: a journal not modified for N days is moved to `archive/`, not deleted. Editing an old file resets its age.
-- Exports are plain directories, not archives; `manifest.json` records each file's hash and the credential kinds found before redaction.
+- A skill is promoted only when a fact has both enough sightings (`skills.minSupport`) and enough distinct sessions (`skills.minSessions`). Repetition inside one session never promotes anything, and the original journal facts are kept.
+- Imported files are untrusted input: they land as candidates under `imports/` and never enter the rule layer. Accepting one writes it to a project note with `provenance: file-extracted`.
+- Import confidence is tiered: bullets 0.45, plain paragraphs 0.30. The default `import.minConfidence` of 0.4 therefore imports bullets only until you lower it.
 - The tab renders one snapshot per open; it does not live-update while the store changes.
 - Each automatic behavior can be turned off in Settings; with `unattended` on, nothing prompts and every failure is silent.

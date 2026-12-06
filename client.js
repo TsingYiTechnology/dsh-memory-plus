@@ -521,7 +521,7 @@ window.__ModuleLoader__.load({
           )
           .then((body) => {
             // Reflect the stored value: the server coerced it, so "0.70" becomes 0.7.
-            setFlash({ ok: true, text: item.label + ' 已保存为 ' + String(body.value) })
+            setFlash({ ok: true, text: item.label + ' 已保存为 ' + (Array.isArray(body.value) ? body.value.join(', ') : String(body.value)) })
             setDraft((prev) => { const next = { ...prev }; delete next[item.key]; return next })
             if (Array.isArray(body.groups)) {
               setState({ phase: 'ready', groups: body.groups, error: null })
@@ -599,15 +599,22 @@ window.__ModuleLoader__.load({
                 ),
                 item.type === 'boolean'
                   ? h('input', { type: 'checkbox', className: 'gy-param-check', checked: value === true, onChange })
-                  : h('input', {
-                      type: item.type === 'string' ? 'text' : 'number',
-                      className: 'gy-param-input',
-                      value: value === null || value === undefined ? '' : String(value),
-                      min: item.min,
-                      max: item.max,
-                      step: item.step,
-                      onChange,
-                    }),
+                  : item.type === 'list'
+                    ? h('textarea', {
+                        className: 'gy-param-input gy-param-textarea',
+                        rows: 4,
+                        value: Array.isArray(value) ? value.join('\n') : '',
+                        onChange,
+                      })
+                    : h('input', {
+                        type: item.type === 'string' ? 'text' : 'number',
+                        className: 'gy-param-input',
+                        value: value === null || value === undefined ? '' : String(value),
+                        min: item.min,
+                        max: item.max,
+                        step: item.step,
+                        onChange,
+                      }),
                 // No save button: the row saves itself, and this slot shows that state.
                 h('span', { className: 'gy-param-state', 'aria-live': 'polite' },
                   busy[item.key] ? '保存中…' : ''),

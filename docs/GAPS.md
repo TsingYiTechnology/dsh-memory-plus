@@ -3,18 +3,20 @@
 基线：`main` @ `a5ddf9a`（M0–M5.5 已合并），2026-12-06 逐文件核对。
 
 > 2026-12-06 更新：P3-26（2 个红测试）与 P3-27（无 CI）已在分支 `test/repair-and-ci` 修复（`3a40fac`、`2406a3b`），21/21 套件通过；下表保留审计时的原始判断。
+>
+> 2026-12-06 更新 2：P0-3（导出与脱敏）与 P0-5（保留期与读取扫描）已在分支 `feat/hygiene` 实现，P0 剩余 10 项。
 
 判定口径：只有**配置里有字段、界面/文档里有入口，但代码路径不存在或未接线**才计入“没做”。纯函数与已接线能力放在末尾“已完成基线”，避免重复劳动。
 
-## P0 死配置与假能力（用户看得见，实际不生效）
+## P0 死配置与假能力（剩余 10 项）
 
 | # | 缺口 | 证据 |
 |---|---|---|
 | 1 | **技能层完全没有落地**。面板有“技能”筛选项，权重、半衰期、`skills.promote/minSupport/minSessions/minConfidence` 都在，但读取器从不扫 `~/.dsh-memory/skills/`，也没有写入/晋升路径，技能条目永远不会出现 | `client.js:137`；`lib/store.js:258-309`（只读 rules/daily/weekly/notes）；`lib/paths.js:83`；`index.js:269` |
 | 2 | **跨工具导入未实现**。`import.scanOnFirstRun`、7 个源路径、`imports/` 目录都已定义，但没有扫描器、候选条目、审阅流程 | `index.js:255`；`lib/paths.js:86`；无对应 lib 模块 |
-| 3 | **导出与脱敏未实现**。`hygiene.redactOnExport` 有开关，没有 `/memory export` 或任何打包逻辑 | `index.js:283`；`lib/commands.js` 无 export 分支 |
+| 3 | **导出与脱敏（已实现，`feat/hygiene`）**。`/memory export` 写 `_meta/export/<ts>/`，`redactOnExport` 决定是否经过 `redactSecrets`，manifest 记录大小、sha256 与命中的凭证类型 | `lib/export.js`；`lib/gate.js` 的 `redactSecrets`；`test/export.mjs` |
 | 4 | **首启向导未实现**。`ui.wizard`、`_meta/wizard.json` 都已定义，客户端无向导组件，Host 也不读该文件 | `index.js:276`；`lib/paths.js:92`；`client.js` 无 wizard |
-| 5 | **保留期与读取扫描未接线**。`hygiene.dailyRetentionDays/weeklyRetentionDays/credentialScan` 全部没有读取方，没有清理任务，也没有读取时凭证扫描 | `lib/settings.js:121-124`；全库无 retention 逻辑 |
+| 5 | **保留期与读取扫描（已实现，`feat/hygiene`）**。超期 daily/weekly 日志移到 `archive/<layer>/`（归档而非删除，按 mtime 计龄）；读取时 `credentialScan` 过滤含凭证的条目并计数 | `lib/hygiene.js`；`lib/store.js` 的 `setCredentialScan`；`test/hygiene.mjs` |
 | 6 | **召回标记未实现**。`ui.recallBadges` 只在设置页出现，对话里没有任何“来自召回”的标记 | `index.js:280`；`client.js` 无 badge |
 | 7 | **`astra.mode` 无效**。文档写 `coexist | prefer`，代码只有 coexist 行为，`prefer` 分支不存在 | `lib/astra.js:9` 仅为注释；无 `.mode` 读取 |
 | 8 | **`astra.archiveSearch` 是空开关**。`#handoffBlock` 两个分支返回同一个值，`memory_search(scope:"logs")` 也不检查它 | `lib/engine.js:716-717` |

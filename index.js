@@ -132,8 +132,9 @@ export const Config = z.object({
         daily: z.boolean().default(true),
         weekly: z.boolean().default(true),
         notes: z.boolean().default(true),
+        skills: z.boolean().default(true),
       })
-      .default({ daily: true, weekly: true, notes: true }),
+      .default({ daily: true, weekly: true, notes: true, skills: true }),
   }),
 
   distill: z.object({

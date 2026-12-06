@@ -3,7 +3,8 @@
  * Run: <bundled node> test/smoke.mjs
  */
 import assert from 'node:assert/strict'
-import { homedir } from 'node:os'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { appendJournalFacts, formatDocument, formatEvidence, parseDocument, parseJournal } from '../lib/entries.js'
 import { buildIndex, search } from '../lib/indexer.js'
@@ -179,12 +180,21 @@ test('workspaceKey is stable and separates workspaces', () => {
 })
 
 test('findProjectRoot walks up to a marker', () => {
-  const root = findProjectRoot('E:\\Projects\\dsh-memory-plus\\lib')
-  assert.equal(root, 'E:\\Projects\\dsh-memory-plus')
-  const roots = resolveRoots({ cwd: 'E:\\Projects\\dsh-memory-plus\\lib', globalRoot: '~/.dsh-memory' })
-  assert.equal(roots.wsKey, workspaceKey('E:\\Projects\\dsh-memory-plus'))
-  assert.ok(roots.project.endsWith('.dsh-memory'))
-  assert.ok(roots.global.endsWith('.dsh-memory'))
+  // Build a throwaway project instead of assuming where this checkout lives: the
+  // old fixed path made the suite fail on every machine but one.
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'gy-project-root-')))
+  const project = join(base, 'project')
+  mkdirSync(join(project, '.git'), { recursive: true })
+  mkdirSync(join(project, 'lib'), { recursive: true })
+  try {
+    assert.equal(realpathSync(findProjectRoot(join(project, 'lib'))), project)
+    const roots = resolveRoots({ cwd: join(project, 'lib'), globalRoot: join(base, '.dsh-memory') })
+    assert.equal(roots.wsKey, workspaceKey(project))
+    assert.ok(roots.project.endsWith('.dsh-memory'))
+    assert.ok(roots.global.endsWith('.dsh-memory'))
+  } finally {
+    rmSync(base, { recursive: true, force: true })
+  }
 })
 
 test('the global root is never mistaken for a project root', () => {

@@ -1,20 +1,22 @@
 # 光忆尚未完成的内容
 
-基线：`main` @ `a5ddf9a`（M0–M5.5 已合并），2026-12-06 逐文件核对。
+基线：`main` @ `e1f87dd`（M0–M5.5 已合并），2026-12-06 逐文件核对。
 
 > 2026-12-06 更新：P3-26（2 个红测试）与 P3-27（无 CI）已在分支 `test/repair-and-ci` 修复（`3a40fac`、`2406a3b`），21/21 套件通过；下表保留审计时的原始判断。
 >
 > 2026-12-06 更新 2：P0-1（技能层）与 P0-2（跨工具导入）已在分支 `feat/skills-import` 实现并接入设置页，P0 剩余 10 项；P0-12 里 `recall.layers.*`、`skills.*`、`import.*` 已暴露，`gate.customDenyRegex` 仍需配置文件。
+>
+> 2026-12-06 更新 3：`feat/hygiene`（#9）与 `feat/skills-import`（#10）均已合并进 `main`；P0-3 导出、P0-5 保留期/凭证扫描也已落地，P0 剩余 8 项；`/memory review` 已实现。
 
 判定口径：只有**配置里有字段、界面/文档里有入口，但代码路径不存在或未接线**才计入“没做”。纯函数与已接线能力放在末尾“已完成基线”，避免重复劳动。
 
-## P0 死配置与假能力（剩余 10 项）
+## P0 死配置与假能力（剩余 8 项）
 
 | # | 缺口 | 证据 |
 |---|---|---|
 | 1 | **技能层（已实现，`feat/skills-import`）**。`store` 读取 `skills/*.md` 为 `skill` 层；`memory_write(layer:"skill")` 可写；达到 `skills.minSupport/minSessions/minConfidence` 的日志事实自动晋升，原始日志保留 | `lib/skills.js`；`lib/store.js` 的 `writeSkill`；`test/skills.mjs` |
 | 2 | **跨工具导入（已实现，`feat/skills-import`）**。扫描 `import.sources` 到 `imports/<ts>/` 候选；`import.minConfidence` 区分项目符号（0.45）与段落（0.30）；`/memory review` 接受后才写入项目笔记，绝不进规则层 | `lib/importer.js`；`test/import.mjs` |
-| 3 | **导出与脱敏未实现**。`hygiene.redactOnExport` 有开关，没有 `/memory export` 或任何打包逻辑 | `index.js:283`；`lib/commands.js` 无 export 分支 |
+| 3 | **导出与脱敏（已实现，`feat/hygiene`）**。`/memory export` 写 `_meta/export/<ts>/`，`redactOnExport` 决定是否经过 `redactSecrets`，manifest 记录大小、sha256 与命中的凭证类型 | `lib/export.js`；`lib/gate.js` 的 `redactSecrets`；`test/export.mjs` |
 | 4 | **首启向导未实现**。`ui.wizard`、`_meta/wizard.json` 都已定义，客户端无向导组件，Host 也不读该文件 | `index.js:276`；`lib/paths.js:92`；`client.js` 无 wizard |
 | 5 | **保留期与读取扫描（已实现，`feat/hygiene`）**。超期 daily/weekly 日志移到 `archive/<layer>/`（归档而非删除，按 mtime 计龄）；读取时 `credentialScan` 过滤含凭证的条目并计数 | `lib/hygiene.js`；`lib/store.js` 的 `setCredentialScan`；`test/hygiene.mjs` |
 | 6 | **召回标记未实现**。`ui.recallBadges` 只在设置页出现，对话里没有任何“来自召回”的标记 | `index.js:280`；`client.js` 无 badge |
@@ -31,8 +33,8 @@
 |---|---|---|
 | 13 | **没有保护字段与状态机** | 计划中的 `active / superseded / dormant / archived / forgotten` 一个都没有；没有 `protection`，自动维护无法区分“可动”与“不可动” |
 | 14 | **没有 `supersedes` 与冲突候选** | 关系服务里 `conflicts` 恒为空数组，是占位；召回不会抑制被替代结论，也不会生成待裁决冲突 | `lib/relations/service.js:110` |
-| 15 | **没有“巩固”链路** | 无同主题聚合 → 子代理产出抽象笔记 → `derived_from` 回链；frontmatter 里也没有 `derived_from` 字段。关系发现只做到“连边/成主题”，没做到“生成新记忆” |
-| 16 | **`/memory review` 缺失** | 导入候选审阅依赖它，命令表里没有 |
+| 15 | **没有“巩固”链路** | 无同主题聚合 → 子代理产出抽象笔记 → `derived_from` 回链；技能晋升已写 `derived_from` 字段，但尚未实现“把同主题日志巩固成一条抽象结论” |
+| 16 | **`/memory review`（已实现，`feat/skills-import`）** | 导入候选的列出、接受、拒绝已可用；接受写项目笔记，不写规则层 |
 | 17 | **遗忘不彻底** | 读取路径已隐藏（唯一身份 + 墓碑覆盖全部 occurrence），但源文件行仍在、没有物理清理、没有还原；用户要求的“忘记”只完成一半 |
 
 ## P2 硬化与检索质量
@@ -52,14 +54,14 @@
 | # | 缺口 | 说明 |
 |---|---|---|
 | 25 | **面板只有 5 页且基本只读** | 概览/条目/召回/沉淀/参数；缺关系图与主题、提醒、交接、导入审阅、向导；条目页不能 forget / pin / 编辑，只有参数页可写 |
-| 26 | **2 个测试是红的** | 21 个套件：19 通过。`test/activate.mjs` 因未安装依赖（`@deepseek-ai/schemastery` 找不到）0/4；`test/smoke.mjs` 硬编码 `E:\Projects\dsh-memory-plus`，13/14 |
-| 27 | **没有 CI** | 仓库无 `.github/`，测试只在本地手跑 |
-| 28 | **文档状态过期** | `README.md:5` 仍写“架构设计完成，尚未实现”；DETAIL / ARCHITECTURE 把导入、技能、向导当作已有能力描述 |
+| 26 | **测试已转绿（`test/repair-and-ci`，已合并）** | pnpm hoisted 布局修复依赖解析，smoke 去掉硬编码路径；当前 25/25 套件通过 |
+| 27 | **CI 已补（`test/repair-and-ci`，已合并）** | `.github/workflows/test.yml`：Node 22/24 × Ubuntu/Windows |
+| 28 | **文档状态已校正** | `README.md` 改为已实现状态；`DETAIL.md` 补了技能/导入/hygiene 的实际行为；`ARCHITECTURE.md` 仍保留设计口径 |
 
 ## 建议顺序
 
 1. **先止血**：装依赖让 `activate` 转绿，去掉 `smoke` 的硬编码路径，补 CI（P3-26/27）。
-2. **清理假能力**：要么实现，要么从设置页与文档里删掉——技能层、导入、导出、向导、hygiene、recallBadges、`astra.mode`、`astra.archiveSearch`、提醒抽取开关（P0 全部）。留着死开关比没有更伤信任。
+2. **清理剩余假能力**：向导、`recallBadges`、`astra.mode`、`astra.archiveSearch`、`unattended`、提醒抽取开关（P0 剩余项）。技能层、导入、导出、hygiene 已落地。
 3. **治理闭环**：`protection` + 状态机 + `supersedes`/冲突候选 + forget 的 trash/restore（P1-13/14/17）。
 4. **巩固与并发**：`derived_from` 链路，再做 1 万条基准，最后才碰派生视图与写锁（P1-15、P2-18/19）。
 5. **体验补齐**：关系/提醒/交接面板页、首启向导、导入审阅（P3-25）。
@@ -67,3 +69,5 @@
 ## 已完成基线（不要重做）
 
 M0 骨架与双根、M1 双层注入与检索、M2 静默沉淀与门禁、M3 提醒与双通道、M3.5 事实唯一身份/来源分级/字符预算/日志检索签名、M4 六段交接与压力触发、M5 关系发现（键层/事实图/主题/工作区）、M5.5 面板与参数编辑器；设置页覆盖的阈值均已接线。
+
+2026-12-06 追加：hygiene 保留期归档 / 读路径凭证过滤 / 导出与脱敏、技能层读写与自动晋升、跨工具导入与 `/memory review`、设置页 list 编辑器；全量测试 25/25。

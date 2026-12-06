@@ -2,7 +2,7 @@
 
 给 DeepSeek Harness 加一层「会自己记事、自己想起来」的记忆系统。
 
-当前状态：**架构设计完成，尚未实现。** 设计文档见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)。
+当前状态：**M0–M5.5 已实现；测试、CI 与设置页已就绪。** 剩余缺口与优先级见 [`docs/GAPS.md`](docs/GAPS.md)，全量测试 25/25 通过。
 
 ## 一句话架构
 

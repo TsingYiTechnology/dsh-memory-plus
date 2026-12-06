@@ -1,6 +1,7 @@
 # scratch / build noise
 .scratch/
 node_modules/
+.pnpm-store/
 *.log
 *.tmp
 

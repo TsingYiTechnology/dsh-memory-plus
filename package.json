@@ -3,7 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@11.28.5",
   "description": "光忆 — proactive, file-based long-term memory for DeepSeek Harness.",
+  "scripts": {
+    "test": "node scripts/run-tests.mjs"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

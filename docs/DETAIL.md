@@ -40,12 +40,13 @@ The tab shows the store roots, entry counts by layer, the last recall's score br
   reminders/reminders.jsonl
   handoffs/<workspaceKey>/   multi-segment handoff notes
   imports/                   pending cross-tool imports (review before use)
-  _meta/                     activation / write / distill audit logs, trash
+  _meta/                     activation / write / distill audit logs, trash, exports
 
 <project>/.dsh-memory/
   rules.md                   project rules (prompt section)
   notes/<topic>.md           project notes (recall candidates)
   journal/daily|weekly/      project journal
+  archive/daily|weekly/      expired project journals
   index/                     derived cache, safe to delete
 ```
 

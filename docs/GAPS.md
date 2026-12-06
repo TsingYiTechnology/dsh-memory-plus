@@ -16,7 +16,7 @@
 | 2 | **跨工具导入（已实现，`feat/skills-import`）**。扫描 `import.sources` 到 `imports/<ts>/` 候选；`import.minConfidence` 区分项目符号（0.45）与段落（0.30）；`/memory review` 接受后才写入项目笔记，绝不进规则层 | `lib/importer.js`；`test/import.mjs` |
 | 3 | **导出与脱敏未实现**。`hygiene.redactOnExport` 有开关，没有 `/memory export` 或任何打包逻辑 | `index.js:283`；`lib/commands.js` 无 export 分支 |
 | 4 | **首启向导未实现**。`ui.wizard`、`_meta/wizard.json` 都已定义，客户端无向导组件，Host 也不读该文件 | `index.js:276`；`lib/paths.js:92`；`client.js` 无 wizard |
-| 5 | **保留期与读取扫描未接线**。`hygiene.dailyRetentionDays/weeklyRetentionDays/credentialScan` 全部没有读取方，没有清理任务，也没有读取时凭证扫描 | `lib/settings.js:121-124`；全库无 retention 逻辑 |
+| 5 | **保留期与读取扫描（已实现，`feat/hygiene`）**。超期 daily/weekly 日志移到 `archive/<layer>/`（归档而非删除，按 mtime 计龄）；读取时 `credentialScan` 过滤含凭证的条目并计数 | `lib/hygiene.js`；`lib/store.js` 的 `setCredentialScan`；`test/hygiene.mjs` |
 | 6 | **召回标记未实现**。`ui.recallBadges` 只在设置页出现，对话里没有任何“来自召回”的标记 | `index.js:280`；`client.js` 无 badge |
 | 7 | **`astra.mode` 无效**。文档写 `coexist | prefer`，代码只有 coexist 行为，`prefer` 分支不存在 | `lib/astra.js:9` 仅为注释；无 `.mode` 读取 |
 | 8 | **`astra.archiveSearch` 是空开关**。`#handoffBlock` 两个分支返回同一个值，`memory_search(scope:"logs")` 也不检查它 | `lib/engine.js:716-717` |

@@ -642,6 +642,121 @@ window.__ModuleLoader__.load({
       )
     }
 
+    // The panel's manual entry and the frame-level overlay live in different trees, so a
+    // tiny event target connects them instead of a React context.
+    const wizardBus = {
+      listeners: new Set(),
+      open() {
+        for (const listener of this.listeners) listener()
+      },
+      subscribe(listener) {
+        this.listeners.add(listener)
+        return () => this.listeners.delete(listener)
+      },
+    }
+
+    /**
+     * First-run card (docs/WIZARD.md).
+     *
+     * It asks the Host whether it is due; the Host owns the marker and the migration for
+     * an existing store. The manual panel entry reopens it regardless of `due`, and both
+     * buttons complete it so it never nags.
+     */
+    function WizardOverlay() {
+      const [open, setOpen] = useState(false)
+      const [values, setValues] = useState(null)
+      const [busy, setBusy] = useState(false)
+      const [error, setError] = useState(null)
+
+      const fetchCurrent = useCallback(() => callRpc('wizard').then((payload) => {
+        setValues(payload.current ?? { recall: true, distill: true, reminders: true })
+        return payload
+      }), [])
+
+      useEffect(() => {
+        fetchCurrent()
+          .then((payload) => { if (payload?.due) setOpen(true) })
+          .catch(() => {
+            // No transport means no wizard: a half-rendered card is worse than none.
+          })
+      }, [fetchCurrent])
+
+      useEffect(() => wizardBus.subscribe(() => {
+        fetchCurrent()
+          .then(() => setOpen(true))
+          .catch(() => {})
+      }), [fetchCurrent])
+
+      const finish = async (apply) => {
+        if (!values) return
+        setBusy(true)
+        setError(null)
+        try {
+          if (apply) {
+            const entries = [
+              ['recall.enabled', values.recall],
+              ['distill.enabled', values.distill],
+              ['reminders.enabled', values.reminders],
+            ]
+            for (const [key, value] of entries) {
+              await callRpc('set', { body: { key, value } })
+            }
+          }
+          await callRpc('wizard-complete', { body: { choices: values } })
+          setOpen(false)
+        } catch (failure) {
+          setError(String(failure?.message ?? failure))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      if (!open || !values) return null
+      const rows = [
+        ['recall', '主动召回', '每轮把相关记忆带回上下文'],
+        ['distill', '自动沉淀', '每轮结束后判断是否值得记住'],
+        ['reminders', '提醒', '从对话中抽取截止日期与承诺'],
+      ]
+      return h('div', { className: 'gy-wizard-backdrop' },
+        h('div', { className: 'gy-wizard-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': '光忆首启向导' },
+          h('div', { className: 'gy-wizard-kicker' }, '光忆'),
+          h('div', { className: 'gy-wizard-title' }, '光忆已就绪'),
+          h('div', { className: 'gy-wizard-text' },
+            '它会在每轮对话前主动联想，结束后静默沉淀。先确认要开启哪些能力，之后都可以在「参数」页调整。'),
+          h('div', { className: 'gy-wizard-rows' },
+            rows.map(([key, title, description]) => h('label', { key, className: 'gy-wizard-row' },
+              h('div', { className: 'gy-wizard-row-text' },
+                h('div', { className: 'gy-wizard-row-title' }, title),
+                h('div', { className: 'gy-wizard-row-desc' }, description),
+              ),
+              h('input', {
+                type: 'checkbox',
+                className: 'gy-param-check',
+                checked: values[key] === true,
+                disabled: busy,
+                onChange: (event) => setValues((prev) => ({ ...prev, [key]: event.target.checked })),
+              }),
+            )),
+          ),
+          error ? h('div', { className: 'gy-wizard-error' }, error) : null,
+          h('div', { className: 'gy-wizard-actions' },
+            h('button', {
+              type: 'button',
+              className: 'gy-action',
+              disabled: busy,
+              onClick: () => finish(false),
+            }, '保持默认'),
+            h('button', {
+              type: 'button',
+              className: 'gy-action gy-action-primary',
+              disabled: busy,
+              onClick: () => finish(true),
+            }, busy ? '保存中…' : '开始使用'),
+          ),
+        ),
+      )
+    }
+
     function MemoryView(props) {
       const sessionId = props?.sessionId ?? props?.session?.id ?? null
       const anchorRef = useRef(null)
@@ -763,7 +878,10 @@ window.__ModuleLoader__.load({
               h('div', { className: 'gy-main-title' }, active.title),
               h('div', { className: 'gy-main-sub' }, active.sub),
             ),
-            h('button', { className: 'gy-action', type: 'button', onClick: refresh }, '刷新'),
+            h('div', { className: 'gy-main-head-actions' },
+              h('button', { className: 'gy-action', type: 'button', onClick: () => wizardBus.open() }, '首启向导'),
+              h('button', { className: 'gy-action', type: 'button', onClick: refresh }, '刷新'),
+            ),
           ),
           h('div', { className: 'gy-main-scroll' }, body),
         ),
@@ -807,6 +925,12 @@ window.__ModuleLoader__.load({
           order: 50,
           label: '光忆',
         }, MemoryView))
+        // Frame-level so the first-run card does not depend on which conversation tab is
+        // open. The Host's wizard action decides whether it is due.
+        ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+          name: 'shell.overlay',
+          id: 'memory-plus-wizard',
+        }, WizardOverlay))
       },
     }
   },

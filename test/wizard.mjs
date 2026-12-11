@@ -4,6 +4,7 @@
  */
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { RPC_PATH, registerViewRpc } from '../lib/rpc-route.js'
@@ -213,6 +214,17 @@ await test('a non-empty store migrates through the action too', async () => {
   } finally {
     await rm(root, { recursive: true, force: true })
   }
+})
+
+await test('the client registers the frame-level card and a manual entry', () => {
+  // Rendering is manual-verified, but the wiring is checkable: without these the feature
+  // is dead even when the Host side is correct.
+  const client = readFileSync('client.js', 'utf8')
+  assert.match(client, /function WizardOverlay/, 'the card component exists')
+  assert.match(client, /'shell\.overlay'/, 'the card mounts at the frame level')
+  assert.match(client, /'wizard-complete'/, 'both buttons complete through the Host action')
+  assert.match(client, /'首启向导'/, 'the panel opens it manually')
+  assert.match(client, /payload\?\.due/, 'automatic open follows the Host decision')
 })
 
 console.log(`\n${passed} passed, ${failures.length} failed`)

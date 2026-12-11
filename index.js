@@ -40,7 +40,10 @@ export const inject = ['agents', 'sessions', 'workingDirectory', 'systemPrompt',
 export const Config = z.object({
   /** Master switch: turning this off removes every listener. */
   enabled: z.boolean().default(true),
-  /** Unattended mode: no prompts, no notices, failures are only audited. */
+  /**
+   * Unattended mode: no future prompt for a human. Scheduled reminder tasks and the
+   * session-start reminder block are off; recall, distillation and handoff still run.
+   */
   unattended: z.boolean().default(false),
 
   store: z.object({

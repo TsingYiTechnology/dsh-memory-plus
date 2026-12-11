@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { GROUP_ORDER, RESTART_KEYS, SETTING_SPECS, coerceValue, describeSettings, explainWriteFailure, specFor } from '../lib/settings.js'
+import { GROUP_ORDER, RESTART_KEYS, SETTING_HINTS, SETTING_SPECS, coerceValue, describeSettings, explainWriteFailure, specFor } from '../lib/settings.js'
 
 let passed = 0
 const failures = []
@@ -185,6 +185,14 @@ test('astra.mode is an enum row that does not promise to disable compaction', ()
   assert.equal(mode.type, 'enum')
   assert.deepEqual(mode.options, ['coexist', 'prefer'])
   assert.match(mode.hint, /不会关闭/)
+})
+
+test('unattended is explained by what it actually suppresses', () => {
+  // The row used to promise "no notices" while nothing changed. The hint now names the two
+  // surfaces that stop and says the passive features continue.
+  assert.match(SETTING_HINTS.unattended, /不创建定时提醒/)
+  assert.match(SETTING_HINTS.unattended, /召回.*照常/)
+  assert.match(SETTING_HINTS['reminders.createSchedule'], /无人值守/)
 })
 
 test('specFor finds a spec and returns undefined for an unknown key', () => {

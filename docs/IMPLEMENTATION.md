@@ -48,7 +48,7 @@ design assumed versus what the code does, so the next stage starts from facts.
 | Why portal to `#root` instead of `<body>`? | `#root` has no stacking order of its own, so a `<body>` sibling with any positive z-index paints above the entire application and the pet's z-index never enters the comparison. |
 | How was this diagnosed? | `lib/diag-script.js`, injected as a `script` IndexInjection: it waits until `.gy-page` renders, then posts the page's computed chain, every explicitly stacked layer, `elementsFromPoint` at four corners, and pet candidates — stored at `_meta/diag.json`. Guessing at stacking order had failed three times; the probe solved it in one round. |
 
-Two client-side facts worth remembering: the page runs under the `dsh-app://app/` scheme (not http), and client bundle changes need a full restart of the app, while stylesheet-only changes need just a page refresh.
+Two client-side facts worth remembering: the page runs under the `dsh-app://app/` scheme (not http), and client bundle changes take effect after restarting the plugin entry and refreshing the page — the application itself does not need to restart (see [`docs/RELOAD.md`](RELOAD.md)). Stylesheet-only changes still need just a page refresh.
 
 ## Why the entry needs its own tests
 

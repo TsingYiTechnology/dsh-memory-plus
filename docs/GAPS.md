@@ -11,6 +11,8 @@
 > 2026-12-11 更新 4：CI 在 #11 之后首次转绿（Node 22/24 × Ubuntu/Windows，25/25）；`/memory export` 已接进 `/memory` 命令；导入批次按 `wsKey` 隔离，接受/拒绝的候选跨重扫保留；`import.sources` 显式为空表示「不扫描」；设置页两条写入通道统一到 `_meta/overrides.json`，写入失败返回可读说明，`store.*` 三项标注重启后生效。
 >
 > 2026-12-11 更新 5：`feat/reminder-archive-switches` 接通了提醒与归档检索开关——`reminders.extract` 关闭两路抽取，`distill.extractReminders` 只关模型半边（prompt 与 schema 同步去掉），`astra.archiveSearch` 真正拒绝 `memory_search(scope:"logs")`。P0 剩余 6 项。
+>
+> 2026-12-11 更新 6：`feat/p0-settings-keys` 把这两个开关暴露到参数页（`reminders.extract` 为 auto/off 下拉，`distill.extractReminders` 为布尔项），并给设置投影加了 enum 类型；P0-12 只剩 `gate.customDenyRegex`、`astra.mode`、`astra.files`。
 
 判定口径：只有**配置里有字段、界面/文档里有入口，但代码路径不存在或未接线**才计入“没做”。纯函数与已接线能力放在末尾“已完成基线”，避免重复劳动。
 
@@ -29,7 +31,7 @@
 | 9 | **提醒抽取开关（已实现，`feat/reminder-archive-switches`）**。`reminders.extract:"off"` 关闭正则与模型两路；`distill.extractReminders:false` 只保留正则，prompt 与输出 schema 同步去掉 reminders | `lib/reminders.js`、`lib/distill.js`；`test/reminders-store.mjs`、`test/distill-parse.mjs` |
 | 10 | **`unattended` 只是展示位**。只在概览里回显，没有任何行为差异（该抑制的提示/通知并不存在） | `lib/overview.js:112`；全库仅此一处 |
 | 11 | **回收站与恢复缺失**。`_meta/trash` 只被创建从不写入；`/memory forget` 只追加墓碑，文件行不删、缓存只做内存失效，没有 restore | `lib/commands.js:132-141`；`lib/paths.js:88`；`lib/store.js:327-341` |
-| 12 | **设置页缺键**。`recall.layers.*`、`skills.*`、`import.*` 已暴露；`gate.customDenyRegex`（数组）、`astra.mode`、`astra.files`、`distill.extractReminders` 仍未暴露；`store.*` 三项已标注「重启后生效」 | `lib/settings.js`；`client.js` 的 list 编辑器 |
+| 12 | **设置页缺键**。`recall.layers.*`、`skills.*`、`import.*`、`reminders.extract`、`distill.extractReminders` 已暴露；`gate.customDenyRegex`（数组）、`astra.mode`、`astra.files` 仍未暴露；`store.*` 三项已标注「重启后生效」 | `lib/settings.js`；`client.js` 的 list / enum 编辑器 |
 
 ## P1 治理与巩固（review 路线里的 M5/M6）
 

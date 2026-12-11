@@ -230,6 +230,10 @@ test('the parameter page keeps only the root and store groups on the first level
   assert.match(client, /const \[section, setSection\] = useState\(null\)/)
   assert.match(client, /className: 'gy-subpage-link'/)
   assert.match(client, /'← 返回参数'/)
+  // The controls carry their own stylesheet: a reloaded entry can leave the page-level
+  // style row stale, which is exactly how the first version shipped unstyled buttons.
+  assert.match(client, /const SETTINGS_SUBPAGE_CSS/)
+  assert.match(client, /'data-gy': 'settings-subpages'/)
 })
 
 console.log(`\n${passed} passed, ${failures.length} failed`)

@@ -17,7 +17,7 @@
 
 光忆把记忆放在磁盘上：一层层 Markdown 与 JSONL，全部可读、可 grep、可 `git diff`、可手工编辑。DSH 侧只持有可丢弃的派生缓存。它不做「聊天记录摘要」——它做的是**在需要的那一刻，把相关的过去带回来**，并且每一次召回、写入、拒绝都能回答「为什么」。
 
-> 当前状态：**M0–M5.5 已实现**，28 个测试套件在 Node 22/24 × Ubuntu/Windows 上通过。
+> 当前状态：**M0–M5.5 已实现**，29 个测试套件在 Node 22/24 × Ubuntu/Windows 上通过。
 > 尚未完成的能力与优先级见 [`docs/GAPS.md`](docs/GAPS.md)。
 
 ## 为什么
@@ -142,7 +142,7 @@
 
 ```bash
 pnpm install
-pnpm test          # 28 个套件，失败会列出套件名
+pnpm test          # 29 个套件，失败会列出套件名
 ```
 
 - 运行时：Node 22 或 24；包管理器 pnpm（版本由 `packageManager` 固定）
@@ -158,7 +158,7 @@ index.js              Host 入口：Config、apply()、激活轨迹
 client.js             conversation.view 页签（React，无需构建）
 lib/                  引擎、存储、召回、沉淀、提醒、关系、交接、技能、导入、导出、设置
   relations/          锚点抽取、事实图、主题、工作区图
-test/                 28 个独立测试套件
+test/                 29 个独立测试套件
 scripts/              run-tests.mjs（统一入口）、reload-check.mjs（重载判据）
 docs/                 架构、细节、缺口清单、传输与重载说明
 ```

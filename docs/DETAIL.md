@@ -106,6 +106,8 @@ directory (`SIBLING`), or when one names the other as a dependency (`DEPENDS_ON`
 | `reminder_update` | Close or dismiss a deadline |
 | `memory_search(scope:"handoff")` | Re-read this session's latest handoff note |
 
+`memory_search(scope: "logs")` reads raw session history through the Host's cross-session search, and `astra.archiveSearch: false` refuses that call before the Host service is reached.
+
 ## Remembered deadlines
 
 Deadlines are extracted from each turn by two passes: a deterministic regex pass that runs even when the distiller fails or times out, and the distiller's own `reminders` array. `reminders.enabled: false` removes the feature; `reminders.extract: "off"` disables extraction itself, so neither pass records anything. `distill.extractReminders: false` keeps the regex pass but stops the distiller from being asked: the prompt paragraph and the output-schema property are both dropped, so the model never spends output on deadlines it would not be allowed to use.

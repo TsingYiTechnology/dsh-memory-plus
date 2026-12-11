@@ -8,6 +8,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { existingSequences, handoffDir, maybeWriteHandoff, readLatestHandoff } from '../lib/astra.js'
+import { runLogSearch } from '../lib/tools.js'
 
 let passed = 0
 const failures = []
@@ -117,6 +118,47 @@ try {
   await test('astra.enabled false short-circuits', async () => {
     const engine = fakeEngine({ pressure: { pressureTokens: 990, contextWindow: 1000 }, config: { enabled: false } })
     assert.equal((await maybeWriteHandoff(engine, fakeAgent(), { roots })).written, false)
+  })
+
+  await test('astra.archiveSearch gates the raw-history search tool', async () => {
+    let calls = 0
+    const sessionQuery = {
+      searchSessions: async () => {
+        calls += 1
+        return {
+          items: [{
+            bestMatch: {
+              sessionId: 'ses_old',
+              seq: 3,
+              time: Date.UTC(2026, 11, 1),
+              snippet: 'pnpm test before committing',
+            },
+          }],
+        }
+      },
+    }
+
+    const disabled = await runLogSearch({
+      config: { astra: { archiveSearch: false } },
+      sessionQuery,
+      query: 'pnpm',
+      limit: 8,
+    })
+    assert.match(disabled.text, /disabled/i)
+    assert.equal(calls, 0, 'a disabled search must not reach the Host service')
+
+    const enabled = await runLogSearch({
+      config: { astra: { archiveSearch: true } },
+      sessionQuery,
+      query: 'pnpm',
+      limit: 8,
+    })
+    assert.equal(calls, 1)
+    assert.match(enabled.text, /ses_old/)
+    assert.equal(enabled.data.hits[0].sessionId, 'ses_old')
+
+    const unavailable = await runLogSearch({ config: { astra: {} }, sessionQuery: undefined, query: 'x', limit: 1 })
+    assert.match(unavailable.text, /unavailable/i)
   })
 
   await test('readLatestHandoff is null before any note exists', async () => {

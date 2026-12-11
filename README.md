@@ -170,6 +170,7 @@ docs/                 架构、细节、缺口清单、传输与重载说明
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 完整设计与扩展点、存储布局、打分、门禁、阶段计划 |
 | [`docs/DETAIL.md`](docs/DETAIL.md) | 命令、工具、目录、已知限制 |
 | [`docs/RELATION-DISCOVERY.md`](docs/RELATION-DISCOVERY.md) | 关系发现的原型结论与取舍 |
+| [`docs/ASTRA-MODE.md`](docs/ASTRA-MODE.md) | `astra.mode` 的语义设计：`coexist` / `prefer` 的边界与降级 |
 | [`docs/TRANSPORT.md`](docs/TRANSPORT.md) | 面板在两种宿主里的取数通道与三个注册陷阱 |
 | [`docs/RELOAD.md`](docs/RELOAD.md) | 改完代码怎么生效，以及磁盘上的判据 |
 | [`docs/IMPLEMENTATION.md`](docs/IMPLEMENTATION.md) | 与运行中安装对照后的事实修正 |

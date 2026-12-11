@@ -26,7 +26,7 @@
 | 4 | **首启向导未实现**。`ui.wizard`、`_meta/wizard.json` 都已定义，客户端无向导组件，Host 也不读该文件 | `index.js:276`；`lib/paths.js:92`；`client.js` 无 wizard |
 | 5 | **保留期与读取扫描（已实现，`feat/hygiene`）**。超期 daily/weekly 日志移到 `archive/<layer>/`（归档而非删除，按 mtime 计龄）；读取时 `credentialScan` 过滤含凭证的条目并计数 | `lib/hygiene.js`；`lib/store.js` 的 `setCredentialScan`；`test/hygiene.mjs` |
 | 6 | **召回标记未实现**。`ui.recallBadges` 只在设置页出现，对话里没有任何“来自召回”的标记 | `index.js:280`；`client.js` 无 badge |
-| 7 | **`astra.mode` 无效**。文档写 `coexist | prefer`，代码只有 coexist 行为，`prefer` 分支不存在 | `lib/astra.js:9` 仅为注释；无 `.mode` 读取 |
+| 7 | **`astra.mode` 未实现（设计已提交，`feat/p0-astra-mode`）**。文档写 `coexist | prefer`，代码只有 coexist；设计稿推荐「prefer = 更早交接 + 笔记优先」，并说明插件无法阻止宿主压缩，待确认后实现 | [`docs/ASTRA-MODE.md`](ASTRA-MODE.md) |
 | 8 | **`astra.archiveSearch`（已实现，`feat/reminder-archive-switches`）**。关闭时 `memory_search(scope:"logs")` 在触达 Host 的跨会话检索前直接拒绝；交接指针块不受影响 | `lib/tools.js` 的 `runLogSearch`；`test/astra.mjs` |
 | 9 | **提醒抽取开关（已实现，`feat/reminder-archive-switches`）**。`reminders.extract:"off"` 关闭正则与模型两路；`distill.extractReminders:false` 只保留正则，prompt 与输出 schema 同步去掉 reminders | `lib/reminders.js`、`lib/distill.js`；`test/reminders-store.mjs`、`test/distill-parse.mjs` |
 | 10 | **`unattended` 只是展示位**。只在概览里回显，没有任何行为差异（该抑制的提示/通知并不存在） | `lib/overview.js:112`；全库仅此一处 |

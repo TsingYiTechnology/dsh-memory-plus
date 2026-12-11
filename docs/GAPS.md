@@ -20,7 +20,7 @@
 >
 > 2026-12-11 更新 9：`feat/p0-recall-badges` 让召回在对话里有可见标记——注入消息的 `source.summary` 带上「记忆召回 N 条」，由 DSH Chat 的上下文行直接显示；`ui.recallBadges` 关闭时该行为消失，召回内容仍进入模型。P0 剩余 3 项。
 >
-> 2026-12-11 更新 10：`feat/p0-wizard` 实现了首启向导——`shell.overlay` 一屏卡片、三个开关走 overrides、两个按钮都写 `_meta/wizard.json`；已有记忆库自动迁移不弹窗，面板头部按钮可手动打开。测试套件增至 28。P0 剩余 2 项。
+> 2026-12-11 更新 10：`feat/p0-trash-restore` 让 `/memory forget` 物理移除源行并写入 `_meta/trash/<id>.json`，`/memory restore <id>` 还原原行与证据并清理墓碑；P0 剩余 2 项（首启向导、剩余设置键）。
 
 判定口径：只有**配置里有字段、界面/文档里有入口，但代码路径不存在或未接线**才计入“没做”。纯函数与已接线能力放在末尾“已完成基线”，避免重复劳动。
 
@@ -38,7 +38,7 @@
 | 8 | **`astra.archiveSearch`（已实现，`feat/reminder-archive-switches`）**。关闭时 `memory_search(scope:"logs")` 在触达 Host 的跨会话检索前直接拒绝；交接指针块不受影响 | `lib/tools.js` 的 `runLogSearch`；`test/astra.mjs` |
 | 9 | **提醒抽取开关（已实现，`feat/reminder-archive-switches`）**。`reminders.extract:"off"` 关闭正则与模型两路；`distill.extractReminders:false` 只保留正则，prompt 与输出 schema 同步去掉 reminders | `lib/reminders.js`、`lib/distill.js`；`test/reminders-store.mjs`、`test/distill-parse.mjs` |
 | 10 | **`unattended`（已实现，`feat/p0-unattended`）**。不创建定时提醒、不在会话开场注入提醒；记录、查询、召回、沉淀与交接照常。设置提示写明实际抑制范围 | `lib/reminders.js` 的 `reminderDeliveryPlan`；`lib/engine.js`、`lib/distill.js` |
-| 11 | **回收站与恢复缺失**。`_meta/trash` 只被创建从不写入；`/memory forget` 只追加墓碑，文件行不删、缓存只做内存失效，没有 restore | `lib/commands.js:132-141`；`lib/paths.js:88`；`lib/store.js:327-341` |
+| 11 | **回收站与恢复（已实现，`feat/p0-trash-restore`）**。`/memory forget` 把源行移入 `_meta/trash/<id>.json` 并写墓碑；`/memory restore <id>` 还原原行与证据、清理墓碑并消费记录 | `lib/trash.js`；`lib/commands.js`；`test/trash.mjs` |
 | 12 | **设置页缺键**。`recall.layers.*`、`skills.*`、`import.*`、`reminders.extract`、`distill.extractReminders`、`astra.mode` 已暴露；`gate.customDenyRegex`（数组）、`astra.files` 仍未暴露；`store.*` 三项已标注「重启后生效」 | `lib/settings.js`；`client.js` 的 list / enum 编辑器 |
 
 ## P1 治理与巩固（review 路线里的 M5/M6）
@@ -49,7 +49,7 @@
 | 14 | **没有 `supersedes` 与冲突候选** | 关系服务里 `conflicts` 恒为空数组，是占位；召回不会抑制被替代结论，也不会生成待裁决冲突 | `lib/relations/service.js:110` |
 | 15 | **没有“巩固”链路** | 无同主题聚合 → 子代理产出抽象笔记 → `derived_from` 回链；技能晋升已写 `derived_from` 字段，但尚未实现“把同主题日志巩固成一条抽象结论” |
 | 16 | **`/memory review`（已实现，`feat/skills-import`）** | 导入候选的列出、接受、拒绝已可用；接受写项目笔记，不写规则层 |
-| 17 | **遗忘不彻底** | 读取路径已隐藏（唯一身份 + 墓碑覆盖全部 occurrence），但源文件行仍在、没有物理清理、没有还原；用户要求的“忘记”只完成一半 |
+| 17 | **遗忘彻底（已实现，`feat/p0-trash-restore`）** | 源行物理移入 `_meta/trash/<id>.json`，`/memory restore` 可还原原行与证据；墓碑在恢复时清除 | `lib/trash.js`；`test/trash.mjs` |
 
 ## P2 硬化与检索质量
 
@@ -67,16 +67,16 @@
 
 | # | 缺口 | 说明 |
 |---|---|---|
-| 25 | **面板只有 5 页且基本只读** | 概览/条目/召回/沉淀/参数；缺关系图与主题、提醒、交接、导入审阅；条目页不能 forget / pin / 编辑，只有参数页可写（首启向导已用浮层实现） |
-| 26 | **测试已转绿（`test/repair-and-ci`，已合并）** | pnpm hoisted 布局修复依赖解析，smoke 去掉硬编码路径；当前 25/25 套件通过 |
+| 25 | **面板只有 5 页且基本只读** | 概览/条目/召回/沉淀/参数；缺关系图与主题、提醒、交接、导入审阅、向导；条目页不能 forget / pin / 编辑，只有参数页可写 |
+| 26 | **测试已转绿（`test/repair-and-ci`，已合并）** | pnpm hoisted 布局修复依赖解析，smoke 去掉硬编码路径；当前 28/28 套件通过 |
 | 27 | **CI 已补（`test/repair-and-ci`，已合并）** | `.github/workflows/test.yml`：Node 22/24 × Ubuntu/Windows |
 | 28 | **文档状态已校正** | `README.md` 改为已实现状态；`DETAIL.md` 补了技能/导入/hygiene 的实际行为；`ARCHITECTURE.md` 仍保留设计口径 |
 
 ## 建议顺序
 
 1. **先止血**：装依赖让 `activate` 转绿，去掉 `smoke` 的硬编码路径，补 CI（P3-26/27）。
-2. **P0 收尾**：trash/restore（P1-17）与剩余两个设置键（`gate.customDenyRegex`、`astra.files`）。假开关已全部接线。
-3. **治理闭环**：`protection` + 状态机 + `supersedes`/冲突候选 + forget 的 trash/restore（P1-13/14/17）。
+2. **P0 收尾**：首启向导（`feat/p0-wizard`）与剩余两个设置键（`gate.customDenyRegex`、`astra.files`）。trash/restore 已落地。
+3. **治理闭环**：`protection` + 状态机 + `supersedes`/冲突候选（P1-13/14）。
 4. **巩固与并发**：`derived_from` 链路，再做 1 万条基准，最后才碰派生视图与写锁（P1-15、P2-18/19）。
 5. **体验补齐**：关系/提醒/交接面板页、导入审阅（P3-25）。
 

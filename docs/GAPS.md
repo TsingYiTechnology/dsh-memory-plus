@@ -19,17 +19,19 @@
 > 2026-12-11 更新 8：`feat/p0-unattended` 让 `unattended` 有了行为——不创建定时提醒、不在会话开场注入提醒；记录、查询、召回、沉淀与交接照常。P0 剩余 4 项。
 >
 > 2026-12-11 更新 9：`feat/p0-recall-badges` 让召回在对话里有可见标记——注入消息的 `source.summary` 带上「记忆召回 N 条」，由 DSH Chat 的上下文行直接显示；`ui.recallBadges` 关闭时该行为消失，召回内容仍进入模型。P0 剩余 3 项。
+>
+> 2026-12-11 更新 10：`feat/p0-wizard` 实现了首启向导——`shell.overlay` 一屏卡片、三个开关走 overrides、两个按钮都写 `_meta/wizard.json`；已有记忆库自动迁移不弹窗，面板头部按钮可手动打开。测试套件增至 28。P0 剩余 2 项。
 
 判定口径：只有**配置里有字段、界面/文档里有入口，但代码路径不存在或未接线**才计入“没做”。纯函数与已接线能力放在末尾“已完成基线”，避免重复劳动。
 
-## P0 死配置与假能力（剩余 3 项）
+## P0 死配置与假能力（剩余 2 项）
 
 | # | 缺口 | 证据 |
 |---|---|---|
 | 1 | **技能层（已实现，`feat/skills-import`）**。`store` 读取 `skills/*.md` 为 `skill` 层；`memory_write(layer:"skill")` 可写；达到 `skills.minSupport/minSessions/minConfidence` 的日志事实自动晋升，原始日志保留 | `lib/skills.js`；`lib/store.js` 的 `writeSkill`；`test/skills.mjs` |
 | 2 | **跨工具导入（已实现，`feat/skills-import`）**。扫描 `import.sources` 到 `imports/<ts>/` 候选；`import.minConfidence` 区分项目符号（0.45）与段落（0.30）；`/memory review` 接受后才写入项目笔记，绝不进规则层 | `lib/importer.js`；`test/import.mjs` |
 | 3 | **导出与脱敏（已实现，`feat/hygiene`）**。`/memory export` 写 `_meta/export/<ts>/`，`redactOnExport` 决定是否经过 `redactSecrets`，manifest 记录大小、sha256 与命中的凭证类型 | `lib/export.js`；`lib/gate.js` 的 `redactSecrets`；`test/export.mjs` |
-| 4 | **首启向导未实现**。`ui.wizard`、`_meta/wizard.json` 都已定义，客户端无向导组件，Host 也不读该文件 | `index.js:276`；`lib/paths.js:92`；`client.js` 无 wizard |
+| 4 | **首启向导（已实现，`feat/p0-wizard`）**。`shell.overlay` 一屏卡片，三个开关初始值来自当前配置；「开始使用」写 overrides，「保持默认」只写完成标记；已有记忆库自动迁移不弹窗，面板「首启向导」按钮可手动打开 | `lib/wizard.js`；`lib/rpc-route.js` 的 `wizard` 动作；`client.js` |
 | 5 | **保留期与读取扫描（已实现，`feat/hygiene`）**。超期 daily/weekly 日志移到 `archive/<layer>/`（归档而非删除，按 mtime 计龄）；读取时 `credentialScan` 过滤含凭证的条目并计数 | `lib/hygiene.js`；`lib/store.js` 的 `setCredentialScan`；`test/hygiene.mjs` |
 | 6 | **召回标记（已实现，`feat/p0-recall-badges`）**。注入消息的 `source.summary` 带上「记忆召回 N 条」，DSH Chat 在折叠的上下文行里显示它；`ui.recallBadges` 关闭时不再附带 summary，召回块本身照常注入 | `lib/render.js` 的 `recallNoticeSummary`；`lib/engine.js`；`test/settings.mjs` |
 | 7 | **`astra.mode`（已实现，`feat/p0-astra-mode`）**。`prefer` 在 65% 压力时提前写交接笔记，指针块声明笔记优先并记录 `mode`/`threshold` 审计；`coexist` 不变。插件无法阻止宿主压缩 | [`docs/ASTRA-MODE.md`](ASTRA-MODE.md)；`lib/handoff.js`、`lib/astra.js` |
@@ -65,7 +67,7 @@
 
 | # | 缺口 | 说明 |
 |---|---|---|
-| 25 | **面板只有 5 页且基本只读** | 概览/条目/召回/沉淀/参数；缺关系图与主题、提醒、交接、导入审阅、向导；条目页不能 forget / pin / 编辑，只有参数页可写 |
+| 25 | **面板只有 5 页且基本只读** | 概览/条目/召回/沉淀/参数；缺关系图与主题、提醒、交接、导入审阅；条目页不能 forget / pin / 编辑，只有参数页可写（首启向导已用浮层实现） |
 | 26 | **测试已转绿（`test/repair-and-ci`，已合并）** | pnpm hoisted 布局修复依赖解析，smoke 去掉硬编码路径；当前 25/25 套件通过 |
 | 27 | **CI 已补（`test/repair-and-ci`，已合并）** | `.github/workflows/test.yml`：Node 22/24 × Ubuntu/Windows |
 | 28 | **文档状态已校正** | `README.md` 改为已实现状态；`DETAIL.md` 补了技能/导入/hygiene 的实际行为；`ARCHITECTURE.md` 仍保留设计口径 |
@@ -73,10 +75,10 @@
 ## 建议顺序
 
 1. **先止血**：装依赖让 `activate` 转绿，去掉 `smoke` 的硬编码路径，补 CI（P3-26/27）。
-2. **清理剩余假能力**：向导（P0 剩余项）。技能层、导入、导出、hygiene、提醒/归档检索开关、`astra.mode`、`unattended`、召回标记已落地。
+2. **P0 收尾**：trash/restore（P1-17）与剩余两个设置键（`gate.customDenyRegex`、`astra.files`）。假开关已全部接线。
 3. **治理闭环**：`protection` + 状态机 + `supersedes`/冲突候选 + forget 的 trash/restore（P1-13/14/17）。
 4. **巩固与并发**：`derived_from` 链路，再做 1 万条基准，最后才碰派生视图与写锁（P1-15、P2-18/19）。
-5. **体验补齐**：关系/提醒/交接面板页、首启向导、导入审阅（P3-25）。
+5. **体验补齐**：关系/提醒/交接面板页、导入审阅（P3-25）。
 
 ## 已完成基线（不要重做）
 

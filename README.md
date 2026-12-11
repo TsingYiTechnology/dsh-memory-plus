@@ -17,7 +17,7 @@
 
 光忆把记忆放在磁盘上：一层层 Markdown 与 JSONL，全部可读、可 grep、可 `git diff`、可手工编辑。DSH 侧只持有可丢弃的派生缓存。它不做「聊天记录摘要」——它做的是**在需要的那一刻，把相关的过去带回来**，并且每一次召回、写入、拒绝都能回答「为什么」。
 
-> 当前状态：**M0–M5.5 已实现**，25 个测试套件在 Node 22/24 × Ubuntu/Windows 上通过。
+> 当前状态：**M0–M5.5 已实现**，28 个测试套件在 Node 22/24 × Ubuntu/Windows 上通过。
 > 尚未完成的能力与优先级见 [`docs/GAPS.md`](docs/GAPS.md)。
 
 ## 为什么
@@ -142,7 +142,7 @@
 
 ```bash
 pnpm install
-pnpm test          # 25 个套件，失败会列出套件名
+pnpm test          # 28 个套件，失败会列出套件名
 ```
 
 - 运行时：Node 22 或 24；包管理器 pnpm（版本由 `packageManager` 固定）
@@ -158,7 +158,7 @@ index.js              Host 入口：Config、apply()、激活轨迹
 client.js             conversation.view 页签（React，无需构建）
 lib/                  引擎、存储、召回、沉淀、提醒、关系、交接、技能、导入、导出、设置
   relations/          锚点抽取、事实图、主题、工作区图
-test/                 25 个独立测试套件
+test/                 28 个独立测试套件
 scripts/              run-tests.mjs（统一入口）、reload-check.mjs（重载判据）
 docs/                 架构、细节、缺口清单、传输与重载说明
 ```
@@ -171,6 +171,7 @@ docs/                 架构、细节、缺口清单、传输与重载说明
 | [`docs/DETAIL.md`](docs/DETAIL.md) | 命令、工具、目录、已知限制 |
 | [`docs/RELATION-DISCOVERY.md`](docs/RELATION-DISCOVERY.md) | 关系发现的原型结论与取舍 |
 | [`docs/ASTRA-MODE.md`](docs/ASTRA-MODE.md) | `astra.mode` 的语义设计：`coexist` / `prefer` 的边界与降级 |
+| [`docs/WIZARD.md`](docs/WIZARD.md) | 首启向导的触发、状态文件与写入路径设计（待确认） |
 | [`docs/TRANSPORT.md`](docs/TRANSPORT.md) | 面板在两种宿主里的取数通道与三个注册陷阱 |
 | [`docs/RELOAD.md`](docs/RELOAD.md) | 改完代码怎么生效，以及磁盘上的判据 |
 | [`docs/IMPLEMENTATION.md`](docs/IMPLEMENTATION.md) | 与运行中安装对照后的事实修正 |

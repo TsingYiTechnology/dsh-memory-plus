@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { GROUP_ORDER, RESTART_KEYS, SETTING_HINTS, SETTING_SPECS, coerceValue, describeSettings, explainWriteFailure, specFor } from '../lib/settings.js'
+import { recallNoticeSummary } from '../lib/render.js'
 
 let passed = 0
 const failures = []
@@ -193,6 +194,15 @@ test('unattended is explained by what it actually suppresses', () => {
   assert.match(SETTING_HINTS.unattended, /不创建定时提醒/)
   assert.match(SETTING_HINTS.unattended, /召回.*照常/)
   assert.match(SETTING_HINTS['reminders.createSchedule'], /无人值守/)
+})
+
+test('the recall badge names the injected count and honours ui.recallBadges', () => {
+  // The summary is what Chat shows in the collapsed context row; without it the row is
+  // only identified by its producer, which does not say "recall".
+  assert.equal(recallNoticeSummary({ count: 3 }), '记忆召回 3 条')
+  assert.equal(recallNoticeSummary({ count: 12, enabled: true }), '记忆召回 12 条')
+  assert.equal(recallNoticeSummary({ count: 3, enabled: false }), null)
+  assert.equal(recallNoticeSummary({ count: 0 }), null)
 })
 
 test('specFor finds a spec and returns undefined for an unknown key', () => {

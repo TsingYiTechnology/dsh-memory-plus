@@ -291,6 +291,7 @@ export const Config = z.object({
     wizard: z.boolean().default(true),
     /** Inject a one-shot page diagnostic that reports stacking conflicts. */
     diagnostics: z.boolean().default(true),
+    /** Label the injected recall notice with "记忆召回 N 条" in the chat context row. */
     recallBadges: z.boolean().default(true),
   }),
 

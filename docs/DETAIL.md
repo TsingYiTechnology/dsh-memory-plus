@@ -126,4 +126,5 @@ Deadlines are extracted from each turn by two passes: a deterministic regex pass
 - Accepting or rejecting a candidate is remembered per workspace; a later `/memory import` does not offer the same line again. Editing the wording changes the candidate's identity, so the new text can be reviewed.
 - The tab renders one snapshot per open; it does not live-update while the store changes.
 - `astra.mode: "prefer"` starts a handoff at 65% pressure and marks the note authoritative, but the host's automatic compaction still runs and may replace older history; the pointer itself is injected at the tail and survives. `coexist` keeps the previous behaviour exactly.
+- `unattended` removes the two reminder surfaces that reach a person later: no scheduled task is created and the session-start reminder block is not injected. Recording, querying, recall, distillation and handoff continue, because they are model context rather than prompts.
 - Each automatic behavior can be turned off in Settings; with `unattended` on, nothing prompts and every failure is silent.

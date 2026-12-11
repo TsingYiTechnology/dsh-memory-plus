@@ -225,6 +225,10 @@ await test('the client registers the frame-level card and a manual entry', () =>
   assert.match(client, /'wizard-complete'/, 'both buttons complete through the Host action')
   assert.match(client, /'首启向导'/, 'the panel opens it manually')
   assert.match(client, /payload\?\.due/, 'automatic open follows the Host decision')
+  // The card must not depend on the page-level style row: an entry reload can hot-swap
+  // the bundle while the document's <style> still comes from the previous CSS.
+  assert.match(client, /const WIZARD_CSS/, 'the card carries its own stylesheet')
+  assert.match(client, /'data-gy': 'wizard'/, 'the stylesheet travels with the card')
 })
 
 console.log(`\n${passed} passed, ${failures.length} failed`)

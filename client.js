@@ -22,6 +22,50 @@ window.__ModuleLoader__.load({
     const TAB_ROW_SELECTOR = '[data-conversation-tabs]'
 
     /**
+     * The wizard card's own stylesheet.
+     *
+     * It travels with the component instead of relying on the page-level style row: after
+     * an entry reload the client bundle can hot-swap while the document's <style> still
+     * comes from the previous PANEL_CSS, which is exactly how the first version rendered
+     * an unstyled card. Theme tokens keep fallbacks so the card stays readable outside the
+     * themed frame too.
+     */
+    const WIZARD_CSS = `
+.gy-wizard-backdrop { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center;
+  justify-content: center; padding: 24px; background: rgba(0, 0, 0, .45); }
+.gy-wizard-card { width: min(460px, 100%); max-height: calc(100vh - 48px); overflow-y: auto;
+  box-sizing: border-box; padding: 22px; border-radius: 14px;
+  background: var(--dsw-alias-bg-layer-1, #1b1c1f); color: var(--dsw-alias-label-primary, #f2f3f5);
+  border: 0.5px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, .18));
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .35); font: inherit; text-align: left; }
+.gy-wizard-kicker { font-size: 11px; letter-spacing: .12em; text-transform: uppercase;
+  color: var(--dsw-alias-label-secondary, #a2a5ad); }
+.gy-wizard-title { margin-top: 6px; font-size: 18px; line-height: 26px; font-weight: 600; }
+.gy-wizard-text { margin-top: 8px; line-height: 20px; color: var(--dsw-alias-label-secondary, #a2a5ad); }
+.gy-wizard-rows { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
+.gy-wizard-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px;
+  border-radius: 10px; background: var(--dsw-alias-bg-layer-2, #232428);
+  border: 0.5px solid var(--dsw-alias-border-l1, rgba(255, 255, 255, .10)); cursor: pointer; }
+.gy-wizard-row-text { flex: 1; min-width: 0; }
+.gy-wizard-row-title { font-weight: 500; }
+.gy-wizard-row-desc { margin-top: 2px; font-size: 12px; color: var(--dsw-alias-label-secondary, #a2a5ad); }
+.gy-wizard-check { flex: none; width: 15px; height: 15px; margin: 0;
+  accent-color: var(--dsw-alias-brand-primary, #4d6bfe); }
+.gy-wizard-actions { margin-top: 18px; display: flex; justify-content: flex-end; gap: 8px; }
+.gy-wizard-button { flex: none; height: 30px; padding: 0 14px; border-radius: 8px; cursor: pointer;
+  border: 0.5px solid var(--dsw-alias-border-l1, rgba(255, 255, 255, .10));
+  background: var(--dsw-alias-bg-layer-2, #232428);
+  color: var(--dsw-alias-label-secondary, #a2a5ad); font: inherit; }
+.gy-wizard-button:hover { color: var(--dsw-alias-label-primary, #f2f3f5);
+  border-color: var(--dsw-alias-border-l2, rgba(255, 255, 255, .18)); }
+.gy-wizard-button[disabled] { opacity: .6; cursor: default; }
+.gy-wizard-button-primary { color: #fff; background: var(--dsw-alias-brand-primary, #4d6bfe);
+  border-color: transparent; }
+.gy-wizard-button-primary:hover { color: #fff; opacity: .9; }
+.gy-wizard-error { margin-top: 12px; color: var(--dsw-alias-state-error-primary, #ff6b6b); }
+`
+
+    /**
      * Absolute URL for one Host route.
      *
      * The page can be served from an application origin (`dsh-app://app/`) that is not the
@@ -717,41 +761,44 @@ window.__ModuleLoader__.load({
         ['distill', '自动沉淀', '每轮结束后判断是否值得记住'],
         ['reminders', '提醒', '从对话中抽取截止日期与承诺'],
       ]
-      return h('div', { className: 'gy-wizard-backdrop' },
-        h('div', { className: 'gy-wizard-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': '光忆首启向导' },
-          h('div', { className: 'gy-wizard-kicker' }, '光忆'),
-          h('div', { className: 'gy-wizard-title' }, '光忆已就绪'),
-          h('div', { className: 'gy-wizard-text' },
-            '它会在每轮对话前主动联想，结束后静默沉淀。先确认要开启哪些能力，之后都可以在「参数」页调整。'),
-          h('div', { className: 'gy-wizard-rows' },
-            rows.map(([key, title, description]) => h('label', { key, className: 'gy-wizard-row' },
-              h('div', { className: 'gy-wizard-row-text' },
-                h('div', { className: 'gy-wizard-row-title' }, title),
-                h('div', { className: 'gy-wizard-row-desc' }, description),
-              ),
-              h('input', {
-                type: 'checkbox',
-                className: 'gy-param-check',
-                checked: values[key] === true,
+      return h(React.Fragment, null,
+        h('style', { 'data-gy': 'wizard' }, WIZARD_CSS),
+        h('div', { className: 'gy-wizard-backdrop' },
+          h('div', { className: 'gy-wizard-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': '光忆首启向导' },
+            h('div', { className: 'gy-wizard-kicker' }, '光忆'),
+            h('div', { className: 'gy-wizard-title' }, '光忆已就绪'),
+            h('div', { className: 'gy-wizard-text' },
+              '它会在每轮对话前主动联想，结束后静默沉淀。先确认要开启哪些能力，之后都可以在「参数」页调整。'),
+            h('div', { className: 'gy-wizard-rows' },
+              rows.map(([key, title, description]) => h('label', { key, className: 'gy-wizard-row' },
+                h('div', { className: 'gy-wizard-row-text' },
+                  h('div', { className: 'gy-wizard-row-title' }, title),
+                  h('div', { className: 'gy-wizard-row-desc' }, description),
+                ),
+                h('input', {
+                  type: 'checkbox',
+                  className: 'gy-wizard-check',
+                  checked: values[key] === true,
+                  disabled: busy,
+                  onChange: (event) => setValues((prev) => ({ ...prev, [key]: event.target.checked })),
+                }),
+              )),
+            ),
+            error ? h('div', { className: 'gy-wizard-error' }, error) : null,
+            h('div', { className: 'gy-wizard-actions' },
+              h('button', {
+                type: 'button',
+                className: 'gy-wizard-button',
                 disabled: busy,
-                onChange: (event) => setValues((prev) => ({ ...prev, [key]: event.target.checked })),
-              }),
-            )),
-          ),
-          error ? h('div', { className: 'gy-wizard-error' }, error) : null,
-          h('div', { className: 'gy-wizard-actions' },
-            h('button', {
-              type: 'button',
-              className: 'gy-action',
-              disabled: busy,
-              onClick: () => finish(false),
-            }, '保持默认'),
-            h('button', {
-              type: 'button',
-              className: 'gy-action gy-action-primary',
-              disabled: busy,
-              onClick: () => finish(true),
-            }, busy ? '保存中…' : '开始使用'),
+                onClick: () => finish(false),
+              }, '保持默认'),
+              h('button', {
+                type: 'button',
+                className: 'gy-wizard-button gy-wizard-button-primary',
+                disabled: busy,
+                onClick: () => finish(true),
+              }, busy ? '保存中…' : '开始使用'),
+            ),
           ),
         ),
       )

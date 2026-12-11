@@ -116,6 +116,7 @@ directory (`SIBLING`), or when one names the other as a dependency (`DEPENDS_ON`
 - A skill is promoted only when a fact has both enough sightings (`skills.minSupport`) and enough distinct sessions (`skills.minSessions`). Repetition inside one session never promotes anything, and the original journal facts are kept.
 - Imported files are untrusted input: they land as candidates under `imports/` and never enter the rule layer. Accepting one writes it to a project note with `provenance: file-extracted`.
 - Import confidence is tiered: bullets 0.45, plain paragraphs 0.30. The default `import.minConfidence` of 0.4 therefore imports bullets only until you lower it.
+- `import.sources` decides what is scanned: leaving it unset uses the built-in list, while an explicitly empty list means "scan nothing" (so clearing the list in Settings turns the scan off rather than restoring the defaults).
 - Accepting or rejecting a candidate is remembered per workspace; a later `/memory import` does not offer the same line again. Editing the wording changes the candidate's identity, so the new text can be reviewed.
 - The tab renders one snapshot per open; it does not live-update while the store changes.
 - Each automatic behavior can be turned off in Settings; with `unattended` on, nothing prompts and every failure is silent.

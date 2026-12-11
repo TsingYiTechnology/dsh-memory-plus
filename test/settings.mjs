@@ -84,6 +84,17 @@ test('integers reject fractions instead of silently truncating', () => {
   assert.deepEqual(coerceValue({ type: 'integer' }, 7.5), { ok: false, reason: 'not-an-integer' })
 })
 
+test('enum values must be one of the declared options', () => {
+  // A dropdown can only submit its own options; the server still refuses anything else,
+  // so a hand-written request cannot store a value the panel would not offer.
+  const spec = { type: 'enum', options: ['auto', 'off'] }
+  assert.deepEqual(coerceValue(spec, 'off'), { ok: true, value: 'off' })
+  const rejected = coerceValue(spec, 'rules')
+  assert.equal(rejected.ok, false)
+  assert.match(rejected.reason, /not-an-option/)
+  assert.equal(coerceValue(spec, true).ok, false)
+})
+
 test('strings stay strings', () => {
   assert.deepEqual(coerceValue({ type: 'string' }, '~/.dsh-memory'), { ok: true, value: '~/.dsh-memory' })
   assert.equal(coerceValue({ type: 'string' }, 5).ok, false)

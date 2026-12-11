@@ -3,9 +3,12 @@
  */
 import assert from 'node:assert/strict'
 import {
+  PREFER_THRESHOLD,
   SEGMENTS,
   buildSegments,
+  effectiveHandoffThreshold,
   nextSequence,
+  normalizeHandoffMode,
   renderHandoff,
   renderHandoffBlock,
   renderSegment,
@@ -171,6 +174,32 @@ test('nextSequence continues after the highest existing note', () => {
   assert.equal(nextSequence([1, 2, 3]), 4)
   assert.equal(nextSequence([3, 1]), 4)
   assert.equal(nextSequence([Number.NaN, 2]), 3)
+})
+
+test('prefer lowers the trigger but respects an explicitly lower threshold', () => {
+  assert.equal(effectiveHandoffThreshold({ mode: 'coexist', threshold: 0.8 }), 0.8)
+  assert.equal(effectiveHandoffThreshold({ mode: 'prefer', threshold: 0.8 }), PREFER_THRESHOLD)
+  assert.equal(effectiveHandoffThreshold({ mode: 'prefer', threshold: 0.5 }), 0.5, 'an earlier explicit value is kept')
+  assert.equal(effectiveHandoffThreshold({ mode: 'prefer' }), PREFER_THRESHOLD)
+  assert.equal(effectiveHandoffThreshold({}), 0.8)
+})
+
+test('the prefer block states its precedence; coexist wording is unchanged', () => {
+  const segments = buildSegments(sample)
+  const meta = { sequence: 2, turn: 12, path: 'handoffs/ws/ses/seg-02.md' }
+  const coexist = renderHandoffBlock(segments, meta)
+  assert.ok(!coexist.includes('交接优先'))
+  const prefer = renderHandoffBlock(segments, { ...meta, mode: 'prefer' })
+  assert.match(prefer, /交接优先/)
+  assert.match(prefer, /压缩摘要只作补充/)
+  assert.equal(prefer.split('\n')[0], coexist.split('\n')[0])
+})
+
+test('only the two documented modes survive normalisation', () => {
+  assert.equal(normalizeHandoffMode('prefer'), 'prefer')
+  assert.equal(normalizeHandoffMode('coexist'), 'coexist')
+  assert.equal(normalizeHandoffMode('bogus'), 'coexist')
+  assert.equal(normalizeHandoffMode(undefined), 'coexist')
 })
 
 console.log(`\n${passed} passed, ${failures.length} failed`)

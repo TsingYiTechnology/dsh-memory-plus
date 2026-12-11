@@ -125,4 +125,5 @@ Deadlines are extracted from each turn by two passes: a deterministic regex pass
 - `import.sources` decides what is scanned: leaving it unset uses the built-in list, while an explicitly empty list means "scan nothing" (so clearing the list in Settings turns the scan off rather than restoring the defaults).
 - Accepting or rejecting a candidate is remembered per workspace; a later `/memory import` does not offer the same line again. Editing the wording changes the candidate's identity, so the new text can be reviewed.
 - The tab renders one snapshot per open; it does not live-update while the store changes.
+- `astra.mode: "prefer"` starts a handoff at 65% pressure and marks the note authoritative, but the host's automatic compaction still runs and may replace older history; the pointer itself is injected at the tail and survives. `coexist` keeps the previous behaviour exactly.
 - Each automatic behavior can be turned off in Settings; with `unattended` on, nothing prompts and every failure is silent.

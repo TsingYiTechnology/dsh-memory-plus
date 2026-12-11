@@ -13,10 +13,12 @@
 > 2026-12-11 更新 5：`feat/reminder-archive-switches` 接通了提醒与归档检索开关——`reminders.extract` 关闭两路抽取，`distill.extractReminders` 只关模型半边（prompt 与 schema 同步去掉），`astra.archiveSearch` 真正拒绝 `memory_search(scope:"logs")`。P0 剩余 6 项。
 >
 > 2026-12-11 更新 6：`feat/p0-settings-keys` 把这两个开关暴露到参数页（`reminders.extract` 为 auto/off 下拉，`distill.extractReminders` 为布尔项），并给设置投影加了 enum 类型；P0-12 只剩 `gate.customDenyRegex`、`astra.mode`、`astra.files`。
+>
+> 2026-12-11 更新 7：`feat/p0-astra-mode` 实现了 `prefer`——65% 压力时提前写交接笔记，指针块声明笔记优先；`coexist` 行为不变。插件无法关闭宿主压缩（压缩 seam 没有消费方否决接口），这一点已写进设计、设置提示与 DETAIL。P0 剩余 5 项。
 
 判定口径：只有**配置里有字段、界面/文档里有入口，但代码路径不存在或未接线**才计入“没做”。纯函数与已接线能力放在末尾“已完成基线”，避免重复劳动。
 
-## P0 死配置与假能力（剩余 6 项）
+## P0 死配置与假能力（剩余 5 项）
 
 | # | 缺口 | 证据 |
 |---|---|---|
@@ -26,12 +28,12 @@
 | 4 | **首启向导未实现**。`ui.wizard`、`_meta/wizard.json` 都已定义，客户端无向导组件，Host 也不读该文件 | `index.js:276`；`lib/paths.js:92`；`client.js` 无 wizard |
 | 5 | **保留期与读取扫描（已实现，`feat/hygiene`）**。超期 daily/weekly 日志移到 `archive/<layer>/`（归档而非删除，按 mtime 计龄）；读取时 `credentialScan` 过滤含凭证的条目并计数 | `lib/hygiene.js`；`lib/store.js` 的 `setCredentialScan`；`test/hygiene.mjs` |
 | 6 | **召回标记未实现**。`ui.recallBadges` 只在设置页出现，对话里没有任何“来自召回”的标记 | `index.js:280`；`client.js` 无 badge |
-| 7 | **`astra.mode` 无效**。文档写 `coexist | prefer`，代码只有 coexist 行为，`prefer` 分支不存在 | `lib/astra.js:9` 仅为注释；无 `.mode` 读取 |
+| 7 | **`astra.mode`（已实现，`feat/p0-astra-mode`）**。`prefer` 在 65% 压力时提前写交接笔记，指针块声明笔记优先并记录 `mode`/`threshold` 审计；`coexist` 不变。插件无法阻止宿主压缩 | [`docs/ASTRA-MODE.md`](ASTRA-MODE.md)；`lib/handoff.js`、`lib/astra.js` |
 | 8 | **`astra.archiveSearch`（已实现，`feat/reminder-archive-switches`）**。关闭时 `memory_search(scope:"logs")` 在触达 Host 的跨会话检索前直接拒绝；交接指针块不受影响 | `lib/tools.js` 的 `runLogSearch`；`test/astra.mjs` |
 | 9 | **提醒抽取开关（已实现，`feat/reminder-archive-switches`）**。`reminders.extract:"off"` 关闭正则与模型两路；`distill.extractReminders:false` 只保留正则，prompt 与输出 schema 同步去掉 reminders | `lib/reminders.js`、`lib/distill.js`；`test/reminders-store.mjs`、`test/distill-parse.mjs` |
 | 10 | **`unattended` 只是展示位**。只在概览里回显，没有任何行为差异（该抑制的提示/通知并不存在） | `lib/overview.js:112`；全库仅此一处 |
 | 11 | **回收站与恢复缺失**。`_meta/trash` 只被创建从不写入；`/memory forget` 只追加墓碑，文件行不删、缓存只做内存失效，没有 restore | `lib/commands.js:132-141`；`lib/paths.js:88`；`lib/store.js:327-341` |
-| 12 | **设置页缺键**。`recall.layers.*`、`skills.*`、`import.*`、`reminders.extract`、`distill.extractReminders` 已暴露；`gate.customDenyRegex`（数组）、`astra.mode`、`astra.files` 仍未暴露；`store.*` 三项已标注「重启后生效」 | `lib/settings.js`；`client.js` 的 list / enum 编辑器 |
+| 12 | **设置页缺键**。`recall.layers.*`、`skills.*`、`import.*`、`reminders.extract`、`distill.extractReminders`、`astra.mode` 已暴露；`gate.customDenyRegex`（数组）、`astra.files` 仍未暴露；`store.*` 三项已标注「重启后生效」 | `lib/settings.js`；`client.js` 的 list / enum 编辑器 |
 
 ## P1 治理与巩固（review 路线里的 M5/M6）
 
@@ -67,7 +69,7 @@
 ## 建议顺序
 
 1. **先止血**：装依赖让 `activate` 转绿，去掉 `smoke` 的硬编码路径，补 CI（P3-26/27）。
-2. **清理剩余假能力**：向导、`recallBadges`、`astra.mode`、`unattended`（P0 剩余项）。技能层、导入、导出、hygiene、提醒与归档检索开关已落地。
+2. **清理剩余假能力**：向导、`recallBadges`、`unattended`（P0 剩余项）。技能层、导入、导出、hygiene、提醒/归档检索开关、`astra.mode` 已落地。
 3. **治理闭环**：`protection` + 状态机 + `supersedes`/冲突候选 + forget 的 trash/restore（P1-13/14/17）。
 4. **巩固与并发**：`derived_from` 链路，再做 1 万条基准，最后才碰派生视图与写锁（P1-15、P2-18/19）。
 5. **体验补齐**：关系/提醒/交接面板页、首启向导、导入审阅（P3-25）。

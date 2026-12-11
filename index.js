@@ -243,7 +243,11 @@ export const Config = z.object({
     enabled: z.boolean().default(true),
     /** Context pressure ratio that triggers a handoff note. */
     threshold: z.number().min(0.5).max(0.98).default(0.8),
-    /** `coexist` keeps the built-in compaction in charge. */
+    /**
+     * `coexist` (default) leaves automatic compaction in charge. `prefer` starts the
+     * handoff at 65% pressure and marks the note authoritative; it cannot disable the
+     * host's automatic compaction, and unknown values fall back to coexist.
+     */
     mode: z.string().default('coexist'),
     /** Let the agent search archived history through `memory_search`. */
     archiveSearch: z.boolean().default(true),

@@ -172,6 +172,15 @@ test('the view transport is token-authenticated and serves both verbs', () => {
   assert.match(client, /text\/plain/, 'writes use a CORS-safelisted content type, so no preflight')
 })
 
+test('both settings transports write through the override layer', () => {
+  // Two transports must not disagree on persistence: the /api writer used to go through
+  // the loader's config editor while the view transport wrote overrides, so a save could
+  // succeed and still leave an older override in force.
+  assert.match(engine, /this\.applyOverride\(spec\.path, coerced\.value\)/, 'the /api settings writer applies an override')
+  assert.ok(!/settings\.mutate/.test(engine), 'the loader config editor is not used for settings writes')
+  assert.ok(!/ctx\.get\('settings'\)/.test(engine), 'the settings service is not consulted for writes')
+})
+
 console.log(`\n${passed} passed, ${failures.length} failed`)
 if (failures.length > 0) {
   for (const failure of failures) console.error(failure.error)

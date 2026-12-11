@@ -142,7 +142,10 @@ export const Config = z.object({
     enabled: z.boolean().default(true),
     /** Subagent provider name registered on `ctx.subagents`. */
     provider: z.string().default('spawn'),
-    /** Also ask the distiller for deadlines and commitments in the same call. */
+    /**
+     * Also ask the distiller for deadlines and commitments in the same call. Turning this
+     * off keeps the per-turn regex pass and only removes the model's reminder half.
+     */
     extractReminders: z.boolean().default(true),
     /** Cheap model used for the keep/drop judgement; empty keeps the session model. */
     model: z.string().default(''),

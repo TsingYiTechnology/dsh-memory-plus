@@ -3,7 +3,7 @@
  * partial output without ever being trusted blindly.
  */
 import assert from 'node:assert/strict'
-import { isInjectedMemoryEvent, parseModelOutputForTest, userTextsOfForTest } from '../lib/distill.js'
+import { buildDistillPrompt, buildOutputSchema, isInjectedMemoryEvent, parseModelOutputForTest, userTextsOfForTest } from '../lib/distill.js'
 
 const groups = [{ topic: '构建', facts: ['本仓库用 pnpm'] }]
 const reminders = [{ text: '下周三前交周报', dueAt: '2026-12-09T15:59:00.000Z' }]
@@ -83,6 +83,22 @@ test('an injected block is recognised by its source, not by its text', () => {
   // Nor is a tool result or an assistant message.
   assert.equal(isInjectedMemoryEvent({ type: 'tool/result', data: { source: { kind: 'tool' } } }), false)
   assert.equal(isInjectedMemoryEvent({ type: 'user/message', data: { content: [{ type: 'text', text: '普通用户输入' }] } }), false)
+})
+
+test('the reminder instruction and schema property switch together', () => {
+  // Asking for a field the caller will discard spends output tokens and pulls attention
+  // away from fact extraction; asking for a field the schema lacks invites malformed JSON.
+  const withReminders = buildDistillPrompt({ reminders: true })
+  const without = buildDistillPrompt({ reminders: false })
+  assert.match(withReminders, /reminders 数组/)
+  assert.ok(!without.includes('reminders 数组'), 'the instruction is gone when the switch is off')
+  assert.match(without, /只输出 JSON/)
+
+  assert.equal(buildOutputSchema({ reminders: true }).properties.reminders.type, 'array')
+  assert.equal(buildOutputSchema({ reminders: false }).properties.reminders, undefined)
+  assert.ok(buildOutputSchema({ reminders: false }).properties.groups, 'fact extraction is untouched')
+  // Parsing still tolerates a model that volunteers reminders; the caller decides.
+  assert.equal(parseModelOutputForTest({ groups: [], reminders }).reminders.length, 1)
 })
 
 console.log(`\n${passed} passed, ${failures.length} failed`)

@@ -224,6 +224,18 @@ test('specFor finds a spec and returns undefined for an unknown key', () => {
   assert.equal(specFor('recall.nope'), undefined)
 })
 
+test('the parameter page keeps only the root and store groups on the first level', () => {
+  const client = readFileSync('client.js', 'utf8')
+  assert.match(client, /const TOP_LEVEL_SETTING_GROUPS = \['root', 'store'\]/)
+  assert.match(client, /const \[section, setSection\] = useState\(null\)/)
+  assert.match(client, /className: 'gy-subpage-link'/)
+  assert.match(client, /'← 返回参数'/)
+  // The controls carry their own stylesheet: a reloaded entry can leave the page-level
+  // style row stale, which is exactly how the first version shipped unstyled buttons.
+  assert.match(client, /const SETTINGS_SUBPAGE_CSS/)
+  assert.match(client, /'data-gy': 'settings-subpages'/)
+})
+
 console.log(`\n${passed} passed, ${failures.length} failed`)
 if (failures.length > 0) {
   for (const failure of failures) console.error(failure.error)

@@ -213,8 +213,50 @@ window.__ModuleLoader__.load({
       { id: 'entries', label: '条目', title: '条目', sub: '按层过滤、按文本搜索，最近更新的排在前面' },
       { id: 'recall', label: '召回', title: '召回', sub: '上一次唤起的选择、打分构成与被丢弃的原因' },
       { id: 'distill', label: '沉淀', title: '沉淀', sub: '每轮对话结束后由子代理写入的结果' },
-      { id: 'settings', label: '参数', title: '参数', sub: '所有阈值与开关都在这里调整；标有「重启后生效」的项需重载插件条目' },
+      { id: 'settings', label: '参数', title: '参数', sub: '主开关与存储位置；其余参数按分组进入子页面' },
     ]
+    // The first level stays short: operational switches and where the store lives. Every
+    // threshold group moves one level down so the page is scannable without a long scroll.
+    const TOP_LEVEL_SETTING_GROUPS = ['root', 'store']
+    const SETTING_GROUP_BLURBS = {
+      rules: '稳定规则如何进入系统提示',
+      recall: '召回门槛、权重与注入预算',
+      distill: '沉淀的模型、轮次与触发条件',
+      gate: '写入门禁、重复检测与自定义拒绝',
+      reminders: '截止日期抽取与提醒投递',
+      relations: '关系发现与工作区比较',
+      astra: '交接笔记的触发、形态与检索',
+      skills: '日志事实晋升为技能的门槛',
+      import: '外部约定扫描与候选审阅',
+      ui: '面板诊断与召回标记',
+      hygiene: '保留期、凭证过滤与导出脱敏',
+    }
+
+    /**
+     * Styles for the sub-page controls travel with the settings component. The page-level
+     * style row is built when the document loads; a reloaded entry can leave it stale, and
+     * the new navigation would then render as unstyled buttons.
+     */
+    const SETTINGS_SUBPAGE_CSS = `
+.gy-back { display: inline-flex; align-items: center; gap: 4px; height: 28px; margin-bottom: 6px;
+  padding: 0 10px; border-radius: 8px; border: 0.5px solid transparent; background: transparent;
+  color: var(--dsw-alias-label-secondary, #a2a5ad); font: inherit; cursor: pointer; }
+.gy-back:hover { color: var(--dsw-alias-label-primary, #f2f3f5); background: var(--dsw-alias-bg-layer-2, #232428); }
+.gy-subpage-head { margin: 4px 0 14px; }
+.gy-subpage-title { font-size: 16px; line-height: 24px; font-weight: 600; }
+.gy-subpage-sub { margin-top: 2px; color: var(--dsw-alias-label-secondary, #a2a5ad); }
+.gy-subpages { display: flex; flex-direction: column; gap: 8px; }
+.gy-subpage-link { display: flex; align-items: center; width: 100%; gap: 12px; padding: 11px 14px;
+  border-radius: 10px; text-align: left; cursor: pointer; font: inherit;
+  border: 0.5px solid var(--dsw-alias-border-l1, rgba(255, 255, 255, .10));
+  background: var(--dsw-alias-bg-layer-2, #232428); color: var(--dsw-alias-label-primary, #f2f3f5); }
+.gy-subpage-link:hover { border-color: var(--dsw-alias-border-l2, rgba(255, 255, 255, .18)); }
+.gy-subpage-link-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.gy-subpage-link-title { font-weight: 500; }
+.gy-subpage-link-desc { color: var(--dsw-alias-label-secondary, #a2a5ad); font-size: 12px; }
+.gy-subpage-link-count { flex: none; color: var(--dsw-alias-label-secondary, #a2a5ad); font-size: 12px; }
+.gy-chevron { flex: none; color: var(--dsw-alias-label-secondary, #a2a5ad); font-size: 18px; line-height: 1; }
+`
     const SETTINGS_ROUTE = 'memory-plus.settings'
 
     function shortDate(value) {
@@ -235,12 +277,20 @@ window.__ModuleLoader__.load({
 
     function useEnsureStyle() {
       useEffect(() => {
-        if (typeof document === 'undefined' || document.getElementById(STYLE_ID)) return undefined
+        if (typeof document === 'undefined') return undefined
         let cancelled = false
         fetch(apiUrl(STYLE_ROUTE), { credentials: 'include', headers: { accept: 'text/css' } })
           .then((response) => (response.ok ? response.text() : null))
           .then((css) => {
-            if (cancelled || !css || document.getElementById(STYLE_ID)) return
+            if (cancelled || !css) return
+            const existing = document.getElementById(STYLE_ID)
+            if (existing) {
+              // A reloaded entry can swap this bundle while the document keeps the style
+              // element built from the previous CSS. Refresh it so new selectors arrive
+              // without a full page reload.
+              if (existing.textContent !== css) existing.textContent = css
+              return
+            }
             const el = document.createElement('style')
             el.id = STYLE_ID
             el.setAttribute('data-gy', 'memory-plus')
@@ -527,6 +577,7 @@ window.__ModuleLoader__.load({
       const [draft, setDraft] = useState({})
       const [busy, setBusy] = useState({})
       const [flash, setFlash] = useState(null)
+      const [section, setSection] = useState(null)
 
       const load = useCallback(() => {
         // The view transport first: it works in both the browser tab and the desktop window.
@@ -606,83 +657,129 @@ window.__ModuleLoader__.load({
       if (state.phase === 'loading') return h('div', { className: 'gy-loading' }, '正在读取参数…')
       if (state.phase === 'error') return h('div', { className: 'gy-error' }, '读取参数失败：' + state.error)
 
-      return h('div', { className: 'gy-main-inner' },
+      const renderGroup = (group) => h('div', { key: group.id, className: 'gy-param-group' },
+        h(Section, { title: group.label, count: String(group.items.length) }),
+        h('div', { className: 'gy-param-list' },
+          group.items.map((item) => {
+            const value = Object.prototype.hasOwnProperty.call(draft, item.key) ? draft[item.key] : item.value
+            const choices = Array.isArray(item.options) ? item.options.slice() : []
+            if (item.type === 'enum' && value !== null && value !== undefined && !choices.includes(String(value))) {
+              // Keep an unknown stored value visible instead of silently showing the first
+              // option; the server refuses to write anything outside the declared list.
+              choices.push(String(value))
+            }
+            const onChange = (event) => {
+              const next = item.type === 'boolean' ? event.target.checked : event.target.value
+              // Checkboxes and selects are discrete choices: commit at once. Typed values
+              // wait for the pause so a multi-digit number is written once.
+              change(item, next, item.type === 'boolean' || item.type === 'enum')
+            }
+            return h('div', {
+              className: item.hint ? 'gy-param-row gy-param-row-hinted' : 'gy-param-row',
+              key: item.key,
+              'data-saving': busy[item.key] === true ? 'true' : 'false',
+            },
+              h('label', { className: 'gy-param-label' },
+                h('span', { className: 'gy-param-text' }, item.label),
+                // The store root is resolved when an agent is created, so a saved change
+                // cannot move a session that is already open. Say so on the row.
+                item.restart ? h('span', { className: 'gy-param-restart' }, '重启后生效') : null,
+                // The hint belongs to the marker alone: it is anchored to the marker and
+                // opens only from it, so the pointer crossing the row does nothing.
+                item.hint
+                  ? h('span', { className: 'gy-param-helpwrap' },
+                      h('span', {
+                        className: 'gy-param-help',
+                        'aria-label': item.hint,
+                        tabIndex: 0,
+                      }, '?'),
+                      h('div', { className: 'gy-param-tip', role: 'tooltip' }, item.hint),
+                    )
+                  : null,
+              ),
+              item.type === 'boolean'
+                ? h('input', { type: 'checkbox', className: 'gy-param-check', checked: value === true, onChange })
+                : item.type === 'enum'
+                  ? h('select', {
+                      className: 'gy-param-input gy-param-select',
+                      value: value === null || value === undefined ? '' : String(value),
+                      onChange,
+                    }, choices.map((option) => h('option', { key: option, value: option }, option)))
+                  : item.type === 'list'
+                  ? h('textarea', {
+                      className: 'gy-param-input gy-param-textarea',
+                      rows: 4,
+                      value: Array.isArray(value) ? value.join('\n') : '',
+                      onChange,
+                    })
+                  : h('input', {
+                      type: item.type === 'string' ? 'text' : 'number',
+                      className: 'gy-param-input',
+                      value: value === null || value === undefined ? '' : String(value),
+                      min: item.min,
+                      max: item.max,
+                      step: item.step,
+                      onChange,
+                    }),
+              // No save button: the row saves itself, and this slot shows that state.
+              h('span', { className: 'gy-param-state', 'aria-live': 'polite' },
+                busy[item.key] ? '保存中…' : ''),
+            )
+          }),
+        ),
+      )
+
+      const topLevelGroups = state.groups.filter((group) => TOP_LEVEL_SETTING_GROUPS.includes(group.id))
+      const subPageGroups = state.groups.filter((group) => !TOP_LEVEL_SETTING_GROUPS.includes(group.id))
+      const activeGroup = section ? state.groups.find((group) => group.id === section) : null
+
+      return h(React.Fragment, null,
+        h('style', { 'data-gy': 'settings-subpages' }, SETTINGS_SUBPAGE_CSS),
+        h('div', { className: 'gy-main-inner' },
         state.fromSnapshot
           ? h('div', { className: 'gy-flash' },
               '数据接口暂不可用，下面是打开本页时的参数快照；保存会尝试走本地通道。')
           : null,
         flash ? h('div', { className: flash.ok ? 'gy-flash' : 'gy-flash gy-flash-error' }, flash.text) : null,
-        state.groups.map((group) => h('div', { key: group.id, className: 'gy-param-group' },
-          h(Section, { title: group.label, count: String(group.items.length) }),
-          h('div', { className: 'gy-param-list' },
-            group.items.map((item) => {
-              const value = Object.prototype.hasOwnProperty.call(draft, item.key) ? draft[item.key] : item.value
-              const choices = Array.isArray(item.options) ? item.options.slice() : []
-              if (item.type === 'enum' && value !== null && value !== undefined && !choices.includes(String(value))) {
-                // Keep an unknown stored value visible instead of silently showing the first
-                // option; the server refuses to write anything outside the declared list.
-                choices.push(String(value))
-              }
-              const onChange = (event) => {
-                const next = item.type === 'boolean' ? event.target.checked : event.target.value
-                // Checkboxes and selects are discrete choices: commit at once. Typed values
-                // wait for the pause so a multi-digit number is written once.
-                change(item, next, item.type === 'boolean' || item.type === 'enum')
-              }
-              return h('div', {
-                className: item.hint ? 'gy-param-row gy-param-row-hinted' : 'gy-param-row',
-                key: item.key,
-                'data-saving': busy[item.key] === true ? 'true' : 'false',
-              },
-                h('label', { className: 'gy-param-label' },
-                  h('span', { className: 'gy-param-text' }, item.label),
-                  // The store root is resolved when an agent is created, so a saved change
-                  // cannot move a session that is already open. Say so on the row.
-                  item.restart ? h('span', { className: 'gy-param-restart' }, '重启后生效') : null,
-                  // The hint belongs to the marker alone: it is anchored to the marker and
-                  // opens only from it, so the pointer crossing the row does nothing.
-                  item.hint
-                    ? h('span', { className: 'gy-param-helpwrap' },
-                        h('span', {
-                          className: 'gy-param-help',
-                          'aria-label': item.hint,
-                          tabIndex: 0,
-                        }, '?'),
-                        h('div', { className: 'gy-param-tip', role: 'tooltip' }, item.hint),
-                      )
-                    : null,
-                ),
-                item.type === 'boolean'
-                  ? h('input', { type: 'checkbox', className: 'gy-param-check', checked: value === true, onChange })
-                  : item.type === 'enum'
-                    ? h('select', {
-                        className: 'gy-param-input gy-param-select',
-                        value: value === null || value === undefined ? '' : String(value),
-                        onChange,
-                      }, choices.map((option) => h('option', { key: option, value: option }, option)))
-                    : item.type === 'list'
-                    ? h('textarea', {
-                        className: 'gy-param-input gy-param-textarea',
-                        rows: 4,
-                        value: Array.isArray(value) ? value.join('\n') : '',
-                        onChange,
-                      })
-                    : h('input', {
-                        type: item.type === 'string' ? 'text' : 'number',
-                        className: 'gy-param-input',
-                        value: value === null || value === undefined ? '' : String(value),
-                        min: item.min,
-                        max: item.max,
-                        step: item.step,
-                        onChange,
-                      }),
-                // No save button: the row saves itself, and this slot shows that state.
-                h('span', { className: 'gy-param-state', 'aria-live': 'polite' },
-                  busy[item.key] ? '保存中…' : ''),
-              )
-            }),
-          ),
-        )),
+        activeGroup
+          ? h('div', null,
+              h('button', {
+                type: 'button',
+                className: 'gy-back',
+                onClick: () => setSection(null),
+              }, '← 返回参数'),
+              h('div', { className: 'gy-subpage-head' },
+                h('div', { className: 'gy-subpage-title' }, activeGroup.label),
+                h('div', { className: 'gy-subpage-sub' },
+                  SETTING_GROUP_BLURBS[activeGroup.id] ?? `${activeGroup.items.length} 项参数`),
+              ),
+              renderGroup(activeGroup),
+            )
+          : h('div', null,
+              topLevelGroups.map(renderGroup),
+              subPageGroups.length > 0
+                ? h('div', null,
+                    h(Section, { title: '更多设置', count: `${subPageGroups.length} 组` }),
+                    h('div', { className: 'gy-subpages' },
+                      subPageGroups.map((group) => h('button', {
+                        key: group.id,
+                        type: 'button',
+                        className: 'gy-subpage-link',
+                        onClick: () => setSection(group.id),
+                      },
+                        h('span', { className: 'gy-subpage-link-body' },
+                          h('span', { className: 'gy-subpage-link-title' }, group.label),
+                          h('span', { className: 'gy-subpage-link-desc' },
+                            SETTING_GROUP_BLURBS[group.id] ?? ''),
+                        ),
+                        h('span', { className: 'gy-subpage-link-count' }, `${group.items.length} 项`),
+                        h('span', { className: 'gy-chevron', 'aria-hidden': 'true' }, '›'),
+                      )),
+                    ),
+                  )
+                : null,
+            ),
+        ),
       )
     }
 

@@ -29,6 +29,8 @@ Recall is filtered and budgeted: `minLexical` / `minTopic` / `requireTopicMatch`
 
 The tab shows the store roots, entry counts by layer, the last recall's score breakdown, the last distillation result, and the most recent entries. It reads `GET /api/memory-plus.overview`, registered on the shared connection channel, so the app's own trust and auth apply (owner-only). Opening the tab never starts a turn and never talks to the model.
 
+The 参数 page is two levels: the first screen keeps only 总开关 and 存储位置, and the remaining groups (rules, recall, distill, gate, reminders, relations, astra, skills, import, ui, hygiene) open as sub-pages with a back link. Rows still auto-save one value at a time; moving a group does not change its writes.
+
 ## Store layout
 
 ```

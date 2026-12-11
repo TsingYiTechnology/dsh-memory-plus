@@ -127,4 +127,5 @@ Deadlines are extracted from each turn by two passes: a deterministic regex pass
 - The tab renders one snapshot per open; it does not live-update while the store changes.
 - `astra.mode: "prefer"` starts a handoff at 65% pressure and marks the note authoritative, but the host's automatic compaction still runs and may replace older history; the pointer itself is injected at the tail and survives. `coexist` keeps the previous behaviour exactly.
 - `unattended` removes the two reminder surfaces that reach a person later: no scheduled task is created and the session-start reminder block is not injected. Recording, querying, recall, distillation and handoff continue, because they are model context rather than prompts.
+- `ui.recallBadges` (default on) puts `记忆召回 N 条` into the injected notice's `source.summary`; DSH's Chat shows it beside the producer in the collapsed context row. With the switch off the row carries no summary, while the block still reaches the model.
 - Each automatic behavior can be turned off in Settings; with `unattended` on, nothing prompts and every failure is silent.

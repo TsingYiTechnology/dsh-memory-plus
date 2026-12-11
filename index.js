@@ -180,7 +180,10 @@ export const Config = z.object({
 
   reminders: z.object({
     enabled: z.boolean().default(true),
-    /** `auto` also asks the distiller to extract commitments. */
+    /**
+     * `auto` extracts deadlines from each turn; `off` disables reminder extraction
+     * entirely. `distill.extractReminders` controls the model half of that extraction.
+     */
     extract: z.string().default('auto'),
     leadMinutes: z.number().step(1).min(0).max(10080).default(REMINDER_LIMITS.leadMinutes),
     /** Create a durable scheduled task for each reminder. */

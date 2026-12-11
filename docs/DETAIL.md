@@ -106,6 +106,10 @@ directory (`SIBLING`), or when one names the other as a dependency (`DEPENDS_ON`
 | `reminder_update` | Close or dismiss a deadline |
 | `memory_search(scope:"handoff")` | Re-read this session's latest handoff note |
 
+## Remembered deadlines
+
+Deadlines are extracted from each turn by two passes: a deterministic regex pass that runs even when the distiller fails or times out, and the distiller's own `reminders` array. `reminders.enabled: false` removes the feature; `reminders.extract: "off"` disables extraction itself, so neither pass records anything.
+
 ## Known limits
 
 - Recall uses lexical scoring (CJK bigrams + BM25). Semantically related wording that shares no term is not recalled; the optional embedding path is not implemented yet.

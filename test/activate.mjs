@@ -114,9 +114,10 @@ async function test(name, fn) {
 
 process.env.HOME = root
 process.env.USERPROFILE = root
-// The engine traces activation stages to <home>/.dsh-memory/_meta/routes.log. Creating the
-// directory makes those traces observable here, which is how this suite can assert that
-// activation *completed* rather than merely "did not throw".
+// Both halves trace under the configured store root: index.js writes activation.log before
+// the engine exists, and the engine appends routes.log afterwards. Creating the directory
+// makes those traces observable, which is how this suite asserts activation *completed*
+// rather than merely "did not throw".
 await mkdir(join(root, '.dsh-memory', '_meta'), { recursive: true })
 
 /** Read the activation trace the engine has written so far. */
@@ -153,6 +154,28 @@ await test('apply() runs to completion against a minimal context', async () => {
   const log = await traceLog()
   assert.match(log, /start:exit/, 'activation reached its final stage')
   assert.ok(!/apply:start-failed/.test(log), 'start() did not throw')
+})
+
+await test('diagnostics follow the configured global root', async () => {
+  // A profile that moves its store must still be able to find its own trail; a hard-coded
+  // ~/.dsh-memory would leave the evidence in a directory nothing reads.
+  const custom = join(root, 'custom-store')
+  const { ctx } = fakeContext()
+  module.apply(ctx, {
+    enabled: true,
+    store: { globalRoot: custom, projectDirName: '.dsh-memory', useProjectRoot: true },
+    recall: { enabled: true },
+    distill: { enabled: false },
+    relations: { enabled: true },
+    reminders: { enabled: true },
+    astra: { enabled: true },
+    gate: {},
+    ui: { diagnostics: false, wizard: false },
+  })
+  const activation = await readFile(join(custom, '_meta', 'activation.log'), 'utf8').catch(() => '')
+  const routes = await readFile(join(custom, '_meta', 'routes.log'), 'utf8').catch(() => '')
+  assert.match(activation, /apply:enter/, 'activation.log lands under the configured root')
+  assert.match(routes, /start:exit/, 'routes.log lands under the configured root')
 })
 
 await test('apply() honours the master switch', async () => {

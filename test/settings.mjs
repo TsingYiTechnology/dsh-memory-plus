@@ -3,7 +3,7 @@
  * value must never be stored with the wrong type.
  */
 import assert from 'node:assert/strict'
-import { GROUP_ORDER, RESTART_KEYS, SETTING_SPECS, coerceValue, describeSettings, specFor } from '../lib/settings.js'
+import { GROUP_ORDER, RESTART_KEYS, SETTING_SPECS, coerceValue, describeSettings, explainWriteFailure, specFor } from '../lib/settings.js'
 
 let passed = 0
 const failures = []
@@ -136,6 +136,14 @@ test('store-root parameters are the only rows that need a plugin restart', () =>
   assert.deepEqual(restart, ['store.globalRoot', 'store.projectDirName', 'store.useProjectRoot'])
   for (const key of restart) assert.ok(RESTART_KEYS.has(key), `${key} is declared in RESTART_KEYS`)
   assert.equal(items.find((item) => item.key === 'recall.minScore').restart, false)
+})
+
+test('a refused write is explained in words, not left as an error code', () => {
+  // The acknowledgement is the only thing the user sees; "write-failed" alone gives them
+  // nothing to act on.
+  assert.match(explainWriteFailure('settings-unavailable'), /cordis\.patch\.yml/)
+  assert.match(explainWriteFailure('other'), /没有做任何改动/)
+  assert.match(explainWriteFailure('rejected'), /没有做任何改动/)
 })
 
 test('specFor finds a spec and returns undefined for an unknown key', () => {

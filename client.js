@@ -98,7 +98,8 @@ window.__ModuleLoader__.load({
       return fetch(`${rpc.url}?${query.toString()}`, init).then((response) =>
         response.json().then((payload) => {
           if (!response.ok || payload?.ok !== true) {
-            throw new Error(String(payload?.error ?? `HTTP ${response.status}`))
+            // Prefer the sentence the Host wrote for a human over the machine code.
+            throw new Error(String(payload?.message ?? payload?.error ?? `HTTP ${response.status}`))
           }
           return payload
         }),
@@ -515,7 +516,7 @@ window.__ModuleLoader__.load({
               headers: { 'content-type': 'application/json' },
               body: JSON.stringify({ key: item.key, value: raw }),
             }).then((response) => response.json().then((body) => {
-              if (!response.ok || body?.ok !== true) throw new Error(String(body?.error ?? `HTTP ${response.status}`))
+              if (!response.ok || body?.ok !== true) throw new Error(String(body?.message ?? body?.error ?? `HTTP ${response.status}`))
               return body
             })),
           )

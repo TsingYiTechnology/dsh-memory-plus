@@ -171,9 +171,31 @@ await test('set reports when the profile cannot persist a change', async () => {
     body: JSON.stringify({ key: 'recall.minScore', value: 0.4 }),
   })
   // No override layer in this fake: the route must say so rather than claiming a save that
-  // did not happen.
+  // did not happen, and it must say it in a sentence the page can show.
   assert.equal(response.status, 503)
-  assert.equal(JSON.parse(response.payload).error, 'config-write-unavailable')
+  const payload = JSON.parse(response.payload)
+  assert.equal(payload.error, 'config-write-unavailable')
+  assert.match(payload.message, /cordis\.patch\.yml/)
+})
+
+await test('a failed override write explains the refusal instead of a bare code', async () => {
+  const broken = {
+    ...engine,
+    applyOverride() {
+      throw new Error('EACCES: permission denied')
+    },
+  }
+  const { registered, route } = mount(broken)
+  const response = await exchange(route, {
+    url: `${RPC_PATH}?token=${registered.token}&action=set`,
+    method: 'POST',
+    headers: { 'content-type': 'text/plain;charset=UTF-8' },
+    body: JSON.stringify({ key: 'recall.minScore', value: 0.4 }),
+  })
+  const payload = JSON.parse(response.payload)
+  assert.equal(response.status, 500)
+  assert.equal(payload.error, 'write-failed')
+  assert.match(payload.message, /没有做任何改动/, 'the page receives a sentence, not just a code')
 })
 
 await test('set applies through the override layer without restarting the plugin', async () => {

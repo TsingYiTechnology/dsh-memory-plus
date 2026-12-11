@@ -1,6 +1,6 @@
 # `astra.mode`：coexist 与 prefer 的语义设计
 
-> 状态：设计稿（待确认）。
+> 状态：**已实现（方案 A）**。实现见 `lib/handoff.js` 与 `lib/astra.js`；`astra.mode` 已作为 enum 暴露在参数页。
 > 运行时事实核对自当前安装的 DSH `0.2.2-rc.5`（`@deepseek-ai/dsh-compaction`、`@deepseek-ai/dsh-compaction-basic`）。
 
 ## 1. 现状
@@ -111,9 +111,9 @@ DSH 当前版本的压缩是一个服务 seam：`ctx.compaction`（`@deepseek-ai
 - 只有显式把 `astra.mode` 设为 `prefer` 的用户才会看到更早的交接与不同的注入文案。
 - 磁盘格式不变（`handoffs/<wsKey>/<sessionId>/seg-NN.md`），审计只加字段。
 
-## 8. 待确认
+## 8. 已确认的决定
 
-1. `PREFER_THRESHOLD = 0.65` 是否合适，还是新增一个 `astra.preferThreshold` 配置？（倾向固定常量，少一个旋钮。）
-2. 是否接受“`prefer` 不阻止宿主压缩”这一诚实语义？若不可接受，需要改为方案 C（自带压缩后端）并单独立项。
-3. 是否在同一个实现 PR 里暴露 `astra.mode` 设置行？（建议是，否则用户仍只能改配置文件。）
-4. 后续是否监听 `compaction/end`，在压缩后的下一轮重申一次交接指针？（建议留到 P2，不阻塞本项。）
+1. `PREFER_THRESHOLD` 固定为 `0.65`，不新增 `astra.preferThreshold` 旋钮；用户显式设置的更低阈值优先。
+2. 接受“`prefer` 不阻止宿主压缩”这一语义，并在设置提示与文档里写明。真正替代压缩需要方案 C（自带 `CompactionEngine` 后端），另立项，不属于 P0。
+3. `astra.mode` 已在同一个实现 PR 中作为 enum 行暴露到参数页。
+4. 监听 `compaction/end` 并在压缩后重申交接指针留到 P2，不阻塞本项。

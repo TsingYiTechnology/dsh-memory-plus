@@ -63,7 +63,8 @@ The tab shows the store roots, entry counts by layer, the last recall's score br
 | `/memory import` | Scan `import.sources` into a reviewable batch under `imports/` |
 | `/memory review [accept\|reject <id...>]` | Review candidates; accepting writes project notes, never rules |
 | `/memory export` | Copy every portable layer under `_meta/export/<ts>/`, redacted by `hygiene.redactOnExport` |
-| `/memory forget <id>` | Soft-delete into `_meta/trash` |
+| `/memory forget <id>` | Remove the fact's source lines into `_meta/trash/<id>.json`; the tombstone audits the deletion |
+| `/memory restore <id>` | Put the remembered lines back, clear the tombstone, and consume the trash record |
 | `/memory topics` | Topics formed by related memories, with the terms that name them |
 | `/memory related <id>` | Memories linked to one memory, and the keys that link them |
 | `/memory graph [refresh]` | Known workspaces and how they relate |

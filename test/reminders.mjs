@@ -11,6 +11,10 @@ import {
   parseTimeOfDay,
 } from '../lib/reminders-extract.js'
 
+// Pin the zone the expectations are written in, so running this file directly on a UTC
+// host tests the same calendar logic the runner does.
+process.env.TZ = 'Asia/Shanghai'
+
 // Friday 2026-12-04 00:06 Asia/Shanghai
 const NOW = Date.parse('2026-12-04T00:06:00+08:00')
 

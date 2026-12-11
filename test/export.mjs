@@ -7,6 +7,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { exportMemory } from '../lib/export.js'
+import { registerCommands } from '../lib/commands.js'
 import { ensureLayout } from '../lib/paths.js'
 import { redactSecrets, scanSecrets } from '../lib/gate.js'
 
@@ -114,6 +115,38 @@ await test('redactSecrets covers assignment, key prefixes and whole private-key 
   const pem = '-----BEGIN RSA PRIVATE KEY-----\nMIIEsecret\n-----END RSA PRIVATE KEY-----'
   assert.equal(redactSecrets(pem).includes('MIIEsecret'), false)
   assert.match(redactSecrets(pem), /\[redacted:private-key\]/)
+})
+
+await test('/memory export is wired to the library and names the directory', async () => {
+  const roots = await makeRoots()
+  try {
+    await seed(roots)
+    // The command is the only entry point a user has; the library being correct is not
+    // enough, which is exactly how this capability stayed unreachable.
+    const ctx = { commands: { register: (definition) => definition } }
+    const engine = {
+      rootsFor: () => roots,
+      config: { hygiene: { redactOnExport: true } },
+      store: { audit: async () => {} },
+      gateConfig: () => ({}),
+    }
+    const command = registerCommands(ctx, engine)
+    const reply = await command.handler({ agent: { id: 'ses_test' }, rawInput: 'export' })
+    assert.equal(reply.kind, 'success')
+    assert.match(reply.text, /导出完成/)
+    assert.match(reply.text, /脱敏: 开/)
+
+    const dirLine = reply.text.split('\n').find((line) => line.startsWith('目录: '))
+    const dir = dirLine.replace('目录: ', '').trim()
+    const manifest = JSON.parse(await readFile(join(dir, 'manifest.json'), 'utf8'))
+    assert.equal(manifest.redact, true)
+    assert.ok(manifest.files.length >= 6)
+    const daily = await readFile(join(dir, 'global', 'journal', 'daily', '2026-12-06.md'), 'utf8')
+    assert.ok(!daily.includes('abcdef123'), 'the command path must redact like the library')
+  } finally {
+    await rm(roots.global, { recursive: true, force: true })
+    await rm(roots.project, { recursive: true, force: true })
+  }
 })
 
 console.log(`\n${passed} passed, ${failures.length} failed`)

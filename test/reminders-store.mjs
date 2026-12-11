@@ -17,6 +17,9 @@ import {
   upsertReminder,
 } from '../lib/reminders.js'
 
+// Pin the zone the expectations are written in (see test/reminders.mjs).
+process.env.TZ = 'Asia/Shanghai'
+
 const NOW = Date.parse('2026-12-04T00:06:00+08:00')
 const DAY = 86_400_000
 

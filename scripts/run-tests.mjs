@@ -34,9 +34,12 @@ for (const suite of suites) {
   console.log(`\n=== ${suite} ===`)
   // stdio: 'inherit' keeps the suite's own pass/fail lines in order and avoids a
   // pipe buffer that a chatty suite could fill.
+  // The reminder suites assert Shanghai wall-clock times, while extraction follows the
+  // host's local zone. Pinning the zone here keeps a UTC CI runner and a +08:00 laptop
+  // agreeing; without it those two suites fail on every GitHub Actions run.
   const result = spawnSync(process.execPath, [join(testDir, suite)], {
     cwd: root,
-    env: { ...process.env, NO_COLOR: '1' },
+    env: { ...process.env, NO_COLOR: '1', TZ: 'Asia/Shanghai' },
     stdio: 'inherit',
   })
   if (result.error) {

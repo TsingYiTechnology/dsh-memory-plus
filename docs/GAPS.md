@@ -7,6 +7,8 @@
 > 2026-12-06 更新 2：P0-1（技能层）与 P0-2（跨工具导入）已在分支 `feat/skills-import` 实现并接入设置页，P0 剩余 10 项；P0-12 里 `recall.layers.*`、`skills.*`、`import.*` 已暴露，`gate.customDenyRegex` 仍需配置文件。
 >
 > 2026-12-06 更新 3：`feat/hygiene`（#9）与 `feat/skills-import`（#10）均已合并进 `main`；P0-3 导出、P0-5 保留期/凭证扫描也已落地，P0 剩余 8 项；`/memory review` 已实现。
+>
+> 2026-12-11 更新 4：CI 在 #11 之后首次转绿（Node 22/24 × Ubuntu/Windows，25/25）；`/memory export` 已接进 `/memory` 命令；导入批次按 `wsKey` 隔离，接受/拒绝的候选跨重扫保留；`import.sources` 显式为空表示「不扫描」；设置页两条写入通道统一到 `_meta/overrides.json`，写入失败返回可读说明，`store.*` 三项标注重启后生效。
 
 判定口径：只有**配置里有字段、界面/文档里有入口，但代码路径不存在或未接线**才计入“没做”。纯函数与已接线能力放在末尾“已完成基线”，避免重复劳动。
 
@@ -25,7 +27,7 @@
 | 9 | **提醒抽取开关无效**。`distill.extractReminders` 从未被读取；`reminders.extract` 也未接线，正则与模型抽取恒开，只受 `reminders.enabled` 控制 | `lib/distill.js:348`；`index.js:145,183` |
 | 10 | **`unattended` 只是展示位**。只在概览里回显，没有任何行为差异（该抑制的提示/通知并不存在） | `lib/overview.js:112`；全库仅此一处 |
 | 11 | **回收站与恢复缺失**。`_meta/trash` 只被创建从不写入；`/memory forget` 只追加墓碑，文件行不删、缓存只做内存失效，没有 restore | `lib/commands.js:132-141`；`lib/paths.js:88`；`lib/store.js:327-341` |
-| 12 | **设置页缺键**。`recall.layers.*`、`skills.*`、`import.*` 已暴露；`gate.customDenyRegex`（数组）、`astra.mode`、`astra.files`、`distill.extractReminders` 仍未暴露 | `lib/settings.js`；`client.js` 的 list 编辑器 |
+| 12 | **设置页缺键**。`recall.layers.*`、`skills.*`、`import.*` 已暴露；`gate.customDenyRegex`（数组）、`astra.mode`、`astra.files`、`distill.extractReminders` 仍未暴露；`store.*` 三项已标注「重启后生效」 | `lib/settings.js`；`client.js` 的 list 编辑器 |
 
 ## P1 治理与巩固（review 路线里的 M5/M6）
 

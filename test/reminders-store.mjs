@@ -11,6 +11,7 @@ import {
   dueSoon,
   ingestReminders,
   loadReminders,
+  reminderDeliveryPlan,
   remindersPath,
   renderReminderBlock,
   setReminderStatus,
@@ -133,6 +134,21 @@ try {
     } finally {
       await rm(isolated, { recursive: true, force: true })
     }
+  })
+
+  await test('unattended turns off the two human-facing reminder surfaces only', () => {
+    const defaults = reminderDeliveryPlan({})
+    assert.deepEqual(defaults, { enabled: true, createSchedule: true, sessionHelloInject: true })
+
+    const unattended = reminderDeliveryPlan({ unattended: true })
+    assert.equal(unattended.enabled, true, 'recording and querying keep working')
+    assert.equal(unattended.createSchedule, false)
+    assert.equal(unattended.sessionHelloInject, false)
+
+    assert.equal(reminderDeliveryPlan({ reminders: { enabled: false } }).enabled, false)
+    const quiet = reminderDeliveryPlan({ reminders: { createSchedule: false } })
+    assert.equal(quiet.createSchedule, false)
+    assert.equal(quiet.sessionHelloInject, true, 'the two delivery switches stay independent')
   })
 
   await test('status transitions persist', async () => {

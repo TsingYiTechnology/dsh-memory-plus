@@ -62,6 +62,7 @@ The tab shows the store roots, entry counts by layer, the last recall's score br
 | `/memory skills [promote]` | List skills, or promote facts that meet the `skills.*` thresholds |
 | `/memory import` | Scan `import.sources` into a reviewable batch under `imports/` |
 | `/memory review [accept\|reject <id...>]` | Review candidates; accepting writes project notes, never rules |
+| `/memory export` | Copy every portable layer under `_meta/export/<ts>/`, redacted by `hygiene.redactOnExport` |
 | `/memory forget <id>` | Soft-delete into `_meta/trash` |
 | `/memory topics` | Topics formed by related memories, with the terms that name them |
 | `/memory related <id>` | Memories linked to one memory, and the keys that link them |
@@ -115,5 +116,6 @@ directory (`SIBLING`), or when one names the other as a dependency (`DEPENDS_ON`
 - A skill is promoted only when a fact has both enough sightings (`skills.minSupport`) and enough distinct sessions (`skills.minSessions`). Repetition inside one session never promotes anything, and the original journal facts are kept.
 - Imported files are untrusted input: they land as candidates under `imports/` and never enter the rule layer. Accepting one writes it to a project note with `provenance: file-extracted`.
 - Import confidence is tiered: bullets 0.45, plain paragraphs 0.30. The default `import.minConfidence` of 0.4 therefore imports bullets only until you lower it.
+- Accepting or rejecting a candidate is remembered per workspace; a later `/memory import` does not offer the same line again. Editing the wording changes the candidate's identity, so the new text can be reviewed.
 - The tab renders one snapshot per open; it does not live-update while the store changes.
 - Each automatic behavior can be turned off in Settings; with `unattended` on, nothing prompts and every failure is silent.

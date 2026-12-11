@@ -147,6 +147,69 @@ await test('rejecting a candidate changes its status without a note', async () =
   }
 })
 
+await test('one workspace never sees another workspace\'s pending batch', async () => {
+  const roots = await makeRoots()
+  try {
+    await writeFile(join(roots.project, 'CLAUDE.md'), '- Always run pnpm test before committing.\n')
+    const scan = await scanImports({ roots, config: CONFIG, gate: GATE_DEFAULTS, now: NOW })
+    assert.ok(scan.dir)
+
+    // Batches share the global root; a workspace with no state must not inherit a
+    // neighbour's candidates, or accepting them writes into the wrong project's notes.
+    const other = { ...roots, wsKey: 'ws_other' }
+    assert.equal(await latestBatch(other, 'ws_other'), null)
+
+    const own = await latestBatch(roots, roots.wsKey)
+    assert.equal(own.dir, scan.dir)
+  } finally {
+    await rm(roots.global, { recursive: true, force: true })
+    await rm(roots.project, { recursive: true, force: true })
+  }
+})
+
+await test('accepted and rejected candidates do not resurface on a force re-scan', async () => {
+  const roots = await makeRoots()
+  try {
+    await writeFile(join(roots.project, 'CLAUDE.md'), [
+      '- Always run pnpm test before committing.',
+      '- Never edit generated files by hand.',
+    ].join('\n'))
+    const first = await scanImports({ roots, config: CONFIG, gate: GATE_DEFAULTS, now: NOW })
+    assert.equal(first.candidates.length, 2)
+    const [accept, reject] = first.candidates
+    const store = new MemoryStore()
+    await acceptCandidates({ roots, store, ids: [accept.id] })
+    await markCandidates(roots, await latestBatch(roots, roots.wsKey), [reject.id], 'rejected')
+
+    const second = await scanImports({
+      roots,
+      config: CONFIG,
+      gate: GATE_DEFAULTS,
+      now: new Date(NOW.getTime() + 1000),
+      force: true,
+    })
+    assert.equal(second.candidates.length, 0, 'both decisions carry over to the new batch')
+
+    // Candidate identity is source + text: editing the wording makes it reviewable again.
+    await writeFile(join(roots.project, 'CLAUDE.md'), [
+      '- Always run pnpm test before committing.',
+      '- Keep pnpm-lock in sync.',
+    ].join('\n'))
+    const third = await scanImports({
+      roots,
+      config: CONFIG,
+      gate: GATE_DEFAULTS,
+      now: new Date(NOW.getTime() + 2000),
+      force: true,
+    })
+    assert.equal(third.candidates.length, 1)
+    assert.match(third.candidates[0].text, /pnpm-lock/)
+  } finally {
+    await rm(roots.global, { recursive: true, force: true })
+    await rm(roots.project, { recursive: true, force: true })
+  }
+})
+
 await test('a workspace without a project root is skipped instead of scanning cwd', async () => {
   const roots = await makeRoots()
   try {

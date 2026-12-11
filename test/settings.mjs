@@ -3,7 +3,7 @@
  * value must never be stored with the wrong type.
  */
 import assert from 'node:assert/strict'
-import { GROUP_ORDER, SETTING_SPECS, coerceValue, describeSettings, specFor } from '../lib/settings.js'
+import { GROUP_ORDER, RESTART_KEYS, SETTING_SPECS, coerceValue, describeSettings, specFor } from '../lib/settings.js'
 
 let passed = 0
 const failures = []
@@ -126,6 +126,16 @@ test('the import source list is editable and has a hint', () => {
   assert.equal(item.type, 'list')
   assert.deepEqual(item.value, ['CLAUDE.md', 'AGENTS.md'])
   assert.ok(item.hint.includes('扫描'))
+})
+
+test('store-root parameters are the only rows that need a plugin restart', () => {
+  // The override layer is live, but an open agent keeps the roots it was created with.
+  // The page must not present a moved store root as already in force.
+  const items = describeSettings(config).flatMap((group) => group.items)
+  const restart = items.filter((item) => item.restart).map((item) => item.key).sort()
+  assert.deepEqual(restart, ['store.globalRoot', 'store.projectDirName', 'store.useProjectRoot'])
+  for (const key of restart) assert.ok(RESTART_KEYS.has(key), `${key} is declared in RESTART_KEYS`)
+  assert.equal(items.find((item) => item.key === 'recall.minScore').restart, false)
 })
 
 test('specFor finds a spec and returns undefined for an unknown key', () => {

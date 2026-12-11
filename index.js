@@ -40,7 +40,10 @@ export const inject = ['agents', 'sessions', 'workingDirectory', 'systemPrompt',
 export const Config = z.object({
   /** Master switch: turning this off removes every listener. */
   enabled: z.boolean().default(true),
-  /** Unattended mode: no prompts, no notices, failures are only audited. */
+  /**
+   * Unattended mode: no future prompt for a human. Scheduled reminder tasks and the
+   * session-start reminder block are off; recall, distillation and handoff still run.
+   */
   unattended: z.boolean().default(false),
 
   store: z.object({
@@ -142,7 +145,10 @@ export const Config = z.object({
     enabled: z.boolean().default(true),
     /** Subagent provider name registered on `ctx.subagents`. */
     provider: z.string().default('spawn'),
-    /** Also ask the distiller for deadlines and commitments in the same call. */
+    /**
+     * Also ask the distiller for deadlines and commitments in the same call. Turning this
+     * off keeps the per-turn regex pass and only removes the model's reminder half.
+     */
     extractReminders: z.boolean().default(true),
     /** Cheap model used for the keep/drop judgement; empty keeps the session model. */
     model: z.string().default(''),
@@ -180,7 +186,10 @@ export const Config = z.object({
 
   reminders: z.object({
     enabled: z.boolean().default(true),
-    /** `auto` also asks the distiller to extract commitments. */
+    /**
+     * `auto` extracts deadlines from each turn; `off` disables reminder extraction
+     * entirely. `distill.extractReminders` controls the model half of that extraction.
+     */
     extract: z.string().default('auto'),
     leadMinutes: z.number().step(1).min(0).max(10080).default(REMINDER_LIMITS.leadMinutes),
     /** Create a durable scheduled task for each reminder. */
@@ -237,7 +246,11 @@ export const Config = z.object({
     enabled: z.boolean().default(true),
     /** Context pressure ratio that triggers a handoff note. */
     threshold: z.number().min(0.5).max(0.98).default(0.8),
-    /** `coexist` keeps the built-in compaction in charge. */
+    /**
+     * `coexist` (default) leaves automatic compaction in charge. `prefer` starts the
+     * handoff at 65% pressure and marks the note authoritative; it cannot disable the
+     * host's automatic compaction, and unknown values fall back to coexist.
+     */
     mode: z.string().default('coexist'),
     /** Let the agent search archived history through `memory_search`. */
     archiveSearch: z.boolean().default(true),
@@ -278,6 +291,7 @@ export const Config = z.object({
     wizard: z.boolean().default(true),
     /** Inject a one-shot page diagnostic that reports stacking conflicts. */
     diagnostics: z.boolean().default(true),
+    /** Label the injected recall notice with "记忆召回 N 条" in the chat context row. */
     recallBadges: z.boolean().default(true),
   }),
 

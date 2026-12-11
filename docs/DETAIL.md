@@ -63,7 +63,8 @@ The tab shows the store roots, entry counts by layer, the last recall's score br
 | `/memory import` | Scan `import.sources` into a reviewable batch under `imports/` |
 | `/memory review [accept\|reject <id...>]` | Review candidates; accepting writes project notes, never rules |
 | `/memory export` | Copy every portable layer under `_meta/export/<ts>/`, redacted by `hygiene.redactOnExport` |
-| `/memory forget <id>` | Soft-delete into `_meta/trash` |
+| `/memory forget <id>` | Remove the fact's source lines into `_meta/trash/<id>.json`; the tombstone audits the deletion |
+| `/memory restore <id>` | Put the remembered lines back, clear the tombstone, and consume the trash record |
 | `/memory topics` | Topics formed by related memories, with the terms that name them |
 | `/memory related <id>` | Memories linked to one memory, and the keys that link them |
 | `/memory graph [refresh]` | Known workspaces and how they relate |
@@ -106,6 +107,16 @@ directory (`SIBLING`), or when one names the other as a dependency (`DEPENDS_ON`
 | `reminder_update` | Close or dismiss a deadline |
 | `memory_search(scope:"handoff")` | Re-read this session's latest handoff note |
 
+`memory_search(scope: "logs")` reads raw session history through the Host's cross-session search, and `astra.archiveSearch: false` refuses that call before the Host service is reached.
+
+## Remembered deadlines
+
+Deadlines are extracted from each turn by two passes: a deterministic regex pass that runs even when the distiller fails or times out, and the distiller's own `reminders` array. `reminders.enabled: false` removes the feature; `reminders.extract: "off"` disables extraction itself, so neither pass records anything. `distill.extractReminders: false` keeps the regex pass but stops the distiller from being asked: the prompt paragraph and the output-schema property are both dropped, so the model never spends output on deadlines it would not be allowed to use. Both switches are editable in the parameter panel (`reminders.extract` as an `auto`/`off` select, `distill.extractReminders` as a boolean).
+
+## First run
+
+`ui.wizard` shows a one-card overlay on first use: three switches (recall, distill, reminders) seeded from the live config. Both buttons complete the wizard; "开始使用" first writes the changed switches through the override layer, and completion is recorded in `_meta/wizard.json`. A store that already holds memories is migrated to completed without showing the card, and the 光忆 panel's 「首启向导」 button reopens it at any time. `unattended` and `ui.wizard: false` suppress the automatic card.
+
 ## Known limits
 
 - Recall uses lexical scoring (CJK bigrams + BM25). Semantically related wording that shares no term is not recalled; the optional embedding path is not implemented yet.
@@ -119,4 +130,7 @@ directory (`SIBLING`), or when one names the other as a dependency (`DEPENDS_ON`
 - `import.sources` decides what is scanned: leaving it unset uses the built-in list, while an explicitly empty list means "scan nothing" (so clearing the list in Settings turns the scan off rather than restoring the defaults).
 - Accepting or rejecting a candidate is remembered per workspace; a later `/memory import` does not offer the same line again. Editing the wording changes the candidate's identity, so the new text can be reviewed.
 - The tab renders one snapshot per open; it does not live-update while the store changes.
+- `astra.mode: "prefer"` starts a handoff at 65% pressure and marks the note authoritative, but the host's automatic compaction still runs and may replace older history; the pointer itself is injected at the tail and survives. `coexist` keeps the previous behaviour exactly.
+- `unattended` removes the two reminder surfaces that reach a person later: no scheduled task is created and the session-start reminder block is not injected. Recording, querying, recall, distillation and handoff continue, because they are model context rather than prompts.
+- `ui.recallBadges` (default on) puts `记忆召回 N 条` into the injected notice's `source.summary`; DSH's Chat shows it beside the producer in the collapsed context row. With the switch off the row carries no summary, while the block still reaches the model.
 - Each automatic behavior can be turned off in Settings; with `unattended` on, nothing prompts and every failure is silent.

@@ -22,6 +22,50 @@ window.__ModuleLoader__.load({
     const TAB_ROW_SELECTOR = '[data-conversation-tabs]'
 
     /**
+     * The wizard card's own stylesheet.
+     *
+     * It travels with the component instead of relying on the page-level style row: after
+     * an entry reload the client bundle can hot-swap while the document's <style> still
+     * comes from the previous PANEL_CSS, which is exactly how the first version rendered
+     * an unstyled card. Theme tokens keep fallbacks so the card stays readable outside the
+     * themed frame too.
+     */
+    const WIZARD_CSS = `
+.gy-wizard-backdrop { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center;
+  justify-content: center; padding: 24px; background: rgba(0, 0, 0, .45); }
+.gy-wizard-card { width: min(460px, 100%); max-height: calc(100vh - 48px); overflow-y: auto;
+  box-sizing: border-box; padding: 22px; border-radius: 14px;
+  background: var(--dsw-alias-bg-layer-1, #1b1c1f); color: var(--dsw-alias-label-primary, #f2f3f5);
+  border: 0.5px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, .18));
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .35); font: inherit; text-align: left; }
+.gy-wizard-kicker { font-size: 11px; letter-spacing: .12em; text-transform: uppercase;
+  color: var(--dsw-alias-label-secondary, #a2a5ad); }
+.gy-wizard-title { margin-top: 6px; font-size: 18px; line-height: 26px; font-weight: 600; }
+.gy-wizard-text { margin-top: 8px; line-height: 20px; color: var(--dsw-alias-label-secondary, #a2a5ad); }
+.gy-wizard-rows { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
+.gy-wizard-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px;
+  border-radius: 10px; background: var(--dsw-alias-bg-layer-2, #232428);
+  border: 0.5px solid var(--dsw-alias-border-l1, rgba(255, 255, 255, .10)); cursor: pointer; }
+.gy-wizard-row-text { flex: 1; min-width: 0; }
+.gy-wizard-row-title { font-weight: 500; }
+.gy-wizard-row-desc { margin-top: 2px; font-size: 12px; color: var(--dsw-alias-label-secondary, #a2a5ad); }
+.gy-wizard-check { flex: none; width: 15px; height: 15px; margin: 0;
+  accent-color: var(--dsw-alias-brand-primary, #4d6bfe); }
+.gy-wizard-actions { margin-top: 18px; display: flex; justify-content: flex-end; gap: 8px; }
+.gy-wizard-button { flex: none; height: 30px; padding: 0 14px; border-radius: 8px; cursor: pointer;
+  border: 0.5px solid var(--dsw-alias-border-l1, rgba(255, 255, 255, .10));
+  background: var(--dsw-alias-bg-layer-2, #232428);
+  color: var(--dsw-alias-label-secondary, #a2a5ad); font: inherit; }
+.gy-wizard-button:hover { color: var(--dsw-alias-label-primary, #f2f3f5);
+  border-color: var(--dsw-alias-border-l2, rgba(255, 255, 255, .18)); }
+.gy-wizard-button[disabled] { opacity: .6; cursor: default; }
+.gy-wizard-button-primary { color: #fff; background: var(--dsw-alias-brand-primary, #4d6bfe);
+  border-color: transparent; }
+.gy-wizard-button-primary:hover { color: #fff; opacity: .9; }
+.gy-wizard-error { margin-top: 12px; color: var(--dsw-alias-state-error-primary, #ff6b6b); }
+`
+
+    /**
      * Absolute URL for one Host route.
      *
      * The page can be served from an application origin (`dsh-app://app/`) that is not the
@@ -573,10 +617,17 @@ window.__ModuleLoader__.load({
           h('div', { className: 'gy-param-list' },
             group.items.map((item) => {
               const value = Object.prototype.hasOwnProperty.call(draft, item.key) ? draft[item.key] : item.value
+              const choices = Array.isArray(item.options) ? item.options.slice() : []
+              if (item.type === 'enum' && value !== null && value !== undefined && !choices.includes(String(value))) {
+                // Keep an unknown stored value visible instead of silently showing the first
+                // option; the server refuses to write anything outside the declared list.
+                choices.push(String(value))
+              }
               const onChange = (event) => {
                 const next = item.type === 'boolean' ? event.target.checked : event.target.value
-                // Checkboxes commit immediately; typed values wait for the pause.
-                change(item, next, item.type === 'boolean')
+                // Checkboxes and selects are discrete choices: commit at once. Typed values
+                // wait for the pause so a multi-digit number is written once.
+                change(item, next, item.type === 'boolean' || item.type === 'enum')
               }
               return h('div', {
                 className: item.hint ? 'gy-param-row gy-param-row-hinted' : 'gy-param-row',
@@ -603,7 +654,13 @@ window.__ModuleLoader__.load({
                 ),
                 item.type === 'boolean'
                   ? h('input', { type: 'checkbox', className: 'gy-param-check', checked: value === true, onChange })
-                  : item.type === 'list'
+                  : item.type === 'enum'
+                    ? h('select', {
+                        className: 'gy-param-input gy-param-select',
+                        value: value === null || value === undefined ? '' : String(value),
+                        onChange,
+                      }, choices.map((option) => h('option', { key: option, value: option }, option)))
+                    : item.type === 'list'
                     ? h('textarea', {
                         className: 'gy-param-input gy-param-textarea',
                         rows: 4,
@@ -626,6 +683,124 @@ window.__ModuleLoader__.load({
             }),
           ),
         )),
+      )
+    }
+
+    // The panel's manual entry and the frame-level overlay live in different trees, so a
+    // tiny event target connects them instead of a React context.
+    const wizardBus = {
+      listeners: new Set(),
+      open() {
+        for (const listener of this.listeners) listener()
+      },
+      subscribe(listener) {
+        this.listeners.add(listener)
+        return () => this.listeners.delete(listener)
+      },
+    }
+
+    /**
+     * First-run card (docs/WIZARD.md).
+     *
+     * It asks the Host whether it is due; the Host owns the marker and the migration for
+     * an existing store. The manual panel entry reopens it regardless of `due`, and both
+     * buttons complete it so it never nags.
+     */
+    function WizardOverlay() {
+      const [open, setOpen] = useState(false)
+      const [values, setValues] = useState(null)
+      const [busy, setBusy] = useState(false)
+      const [error, setError] = useState(null)
+
+      const fetchCurrent = useCallback(() => callRpc('wizard').then((payload) => {
+        setValues(payload.current ?? { recall: true, distill: true, reminders: true })
+        return payload
+      }), [])
+
+      useEffect(() => {
+        fetchCurrent()
+          .then((payload) => { if (payload?.due) setOpen(true) })
+          .catch(() => {
+            // No transport means no wizard: a half-rendered card is worse than none.
+          })
+      }, [fetchCurrent])
+
+      useEffect(() => wizardBus.subscribe(() => {
+        fetchCurrent()
+          .then(() => setOpen(true))
+          .catch(() => {})
+      }), [fetchCurrent])
+
+      const finish = async (apply) => {
+        if (!values) return
+        setBusy(true)
+        setError(null)
+        try {
+          if (apply) {
+            const entries = [
+              ['recall.enabled', values.recall],
+              ['distill.enabled', values.distill],
+              ['reminders.enabled', values.reminders],
+            ]
+            for (const [key, value] of entries) {
+              await callRpc('set', { body: { key, value } })
+            }
+          }
+          await callRpc('wizard-complete', { body: { choices: values } })
+          setOpen(false)
+        } catch (failure) {
+          setError(String(failure?.message ?? failure))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      if (!open || !values) return null
+      const rows = [
+        ['recall', '主动召回', '每轮把相关记忆带回上下文'],
+        ['distill', '自动沉淀', '每轮结束后判断是否值得记住'],
+        ['reminders', '提醒', '从对话中抽取截止日期与承诺'],
+      ]
+      return h(React.Fragment, null,
+        h('style', { 'data-gy': 'wizard' }, WIZARD_CSS),
+        h('div', { className: 'gy-wizard-backdrop' },
+          h('div', { className: 'gy-wizard-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': '光忆首启向导' },
+            h('div', { className: 'gy-wizard-kicker' }, '光忆'),
+            h('div', { className: 'gy-wizard-title' }, '光忆已就绪'),
+            h('div', { className: 'gy-wizard-text' },
+              '它会在每轮对话前主动联想，结束后静默沉淀。先确认要开启哪些能力，之后都可以在「参数」页调整。'),
+            h('div', { className: 'gy-wizard-rows' },
+              rows.map(([key, title, description]) => h('label', { key, className: 'gy-wizard-row' },
+                h('div', { className: 'gy-wizard-row-text' },
+                  h('div', { className: 'gy-wizard-row-title' }, title),
+                  h('div', { className: 'gy-wizard-row-desc' }, description),
+                ),
+                h('input', {
+                  type: 'checkbox',
+                  className: 'gy-wizard-check',
+                  checked: values[key] === true,
+                  disabled: busy,
+                  onChange: (event) => setValues((prev) => ({ ...prev, [key]: event.target.checked })),
+                }),
+              )),
+            ),
+            error ? h('div', { className: 'gy-wizard-error' }, error) : null,
+            h('div', { className: 'gy-wizard-actions' },
+              h('button', {
+                type: 'button',
+                className: 'gy-wizard-button',
+                disabled: busy,
+                onClick: () => finish(false),
+              }, '保持默认'),
+              h('button', {
+                type: 'button',
+                className: 'gy-wizard-button gy-wizard-button-primary',
+                disabled: busy,
+                onClick: () => finish(true),
+              }, busy ? '保存中…' : '开始使用'),
+            ),
+          ),
+        ),
       )
     }
 
@@ -750,7 +925,10 @@ window.__ModuleLoader__.load({
               h('div', { className: 'gy-main-title' }, active.title),
               h('div', { className: 'gy-main-sub' }, active.sub),
             ),
-            h('button', { className: 'gy-action', type: 'button', onClick: refresh }, '刷新'),
+            h('div', { className: 'gy-main-head-actions' },
+              h('button', { className: 'gy-action', type: 'button', onClick: () => wizardBus.open() }, '首启向导'),
+              h('button', { className: 'gy-action', type: 'button', onClick: refresh }, '刷新'),
+            ),
           ),
           h('div', { className: 'gy-main-scroll' }, body),
         ),
@@ -794,6 +972,12 @@ window.__ModuleLoader__.load({
           order: 50,
           label: '光忆',
         }, MemoryView))
+        // Frame-level so the first-run card does not depend on which conversation tab is
+        // open. The Host's wizard action decides whether it is due.
+        ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+          name: 'shell.overlay',
+          id: 'memory-plus-wizard',
+        }, WizardOverlay))
       },
     }
   },

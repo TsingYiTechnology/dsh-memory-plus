@@ -3,7 +3,9 @@
  * value must never be stored with the wrong type.
  */
 import assert from 'node:assert/strict'
-import { GROUP_ORDER, RESTART_KEYS, SETTING_SPECS, coerceValue, describeSettings, explainWriteFailure, specFor } from '../lib/settings.js'
+import { readFileSync } from 'node:fs'
+import { GROUP_ORDER, RESTART_KEYS, SETTING_HINTS, SETTING_SPECS, coerceValue, describeSettings, explainWriteFailure, specFor } from '../lib/settings.js'
+import { recallNoticeSummary } from '../lib/render.js'
 
 let passed = 0
 const failures = []
@@ -84,6 +86,17 @@ test('integers reject fractions instead of silently truncating', () => {
   assert.deepEqual(coerceValue({ type: 'integer' }, 7.5), { ok: false, reason: 'not-an-integer' })
 })
 
+test('enum values must be one of the declared options', () => {
+  // A dropdown can only submit its own options; the server still refuses anything else,
+  // so a hand-written request cannot store a value the panel would not offer.
+  const spec = { type: 'enum', options: ['auto', 'off'] }
+  assert.deepEqual(coerceValue(spec, 'off'), { ok: true, value: 'off' })
+  const rejected = coerceValue(spec, 'rules')
+  assert.equal(rejected.ok, false)
+  assert.match(rejected.reason, /not-an-option/)
+  assert.equal(coerceValue(spec, true).ok, false)
+})
+
 test('strings stay strings', () => {
   assert.deepEqual(coerceValue({ type: 'string' }, '~/.dsh-memory'), { ok: true, value: '~/.dsh-memory' })
   assert.equal(coerceValue({ type: 'string' }, 5).ok, false)
@@ -144,6 +157,66 @@ test('a refused write is explained in words, not left as an error code', () => {
   assert.match(explainWriteFailure('settings-unavailable'), /cordis\.patch\.yml/)
   assert.match(explainWriteFailure('other'), /没有做任何改动/)
   assert.match(explainWriteFailure('rejected'), /没有做任何改动/)
+})
+
+test('reminder extraction switches are editable rows', () => {
+  // Both switches are wired in lib/reminders.js and lib/distill.js; a switch a user cannot
+  // reach from the panel is still a dead setting for most profiles.
+  const items = describeSettings(config).flatMap((group) => group.items)
+  const mode = items.find((item) => item.key === 'reminders.extract')
+  assert.equal(mode.type, 'enum')
+  assert.deepEqual(mode.options, ['auto', 'off'])
+  assert.ok(mode.hint, 'the mode explains what auto and off mean')
+
+  const model = items.find((item) => item.key === 'distill.extractReminders')
+  assert.equal(model.type, 'boolean')
+  assert.ok(model.hint, 'the boolean explains that only the model half is affected')
+})
+
+test('the panel renders enum rows as a select', () => {
+  const client = readFileSync('client.js', 'utf8')
+  assert.match(client, /item\.type === 'enum'/)
+  assert.match(client, /item\.options/, 'the select is built from the declared options')
+  assert.match(client, /item\.type === 'boolean' \|\| item\.type === 'enum'/, 'a discrete choice commits at once')
+})
+
+test('astra.mode is an enum row that does not promise to disable compaction', () => {
+  const items = describeSettings(config).flatMap((group) => group.items)
+  const mode = items.find((item) => item.key === 'astra.mode')
+  assert.equal(mode.type, 'enum')
+  assert.deepEqual(mode.options, ['coexist', 'prefer'])
+  assert.match(mode.hint, /不会关闭/)
+})
+
+test('unattended is explained by what it actually suppresses', () => {
+  // The row used to promise "no notices" while nothing changed. The hint now names the two
+  // surfaces that stop and says the passive features continue.
+  assert.match(SETTING_HINTS.unattended, /不创建定时提醒/)
+  assert.match(SETTING_HINTS.unattended, /召回.*照常/)
+  assert.match(SETTING_HINTS['reminders.createSchedule'], /无人值守/)
+})
+
+test('the recall badge names the injected count and honours ui.recallBadges', () => {
+  // The summary is what Chat shows in the collapsed context row; without it the row is
+  // only identified by its producer, which does not say "recall".
+  assert.equal(recallNoticeSummary({ count: 3 }), '记忆召回 3 条')
+  assert.equal(recallNoticeSummary({ count: 12, enabled: true }), '记忆召回 12 条')
+  assert.equal(recallNoticeSummary({ count: 3, enabled: false }), null)
+  assert.equal(recallNoticeSummary({ count: 0 }), null)
+})
+
+test('the last two P0 settings rows carry their real shapes', () => {
+  const items = describeSettings(config).flatMap((group) => group.items)
+  const deny = items.find((item) => item.key === 'gate.customDenyRegex')
+  assert.equal(deny.type, 'list')
+  assert.ok(deny.hint, 'the list explains what a matching regex does')
+  assert.deepEqual(coerceValue(deny, 'foo\nbar\n').value, ['foo', 'bar'])
+
+  const files = items.find((item) => item.key === 'astra.files')
+  assert.equal(files.type, 'integer')
+  assert.equal(files.min, 0)
+  assert.equal(files.max, 50)
+  assert.ok(files.hint)
 })
 
 test('specFor finds a spec and returns undefined for an unknown key', () => {

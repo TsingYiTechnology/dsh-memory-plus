@@ -11,6 +11,7 @@ import {
   dueSoon,
   ingestReminders,
   loadReminders,
+  reminderDeliveryPlan,
   remindersPath,
   renderReminderBlock,
   setReminderStatus,
@@ -115,6 +116,39 @@ try {
       NOW,
     )
     assert.ok(block.includes('已到期'))
+  })
+
+  await test('reminders.extract=off silences both the regex and the model pass', async () => {
+    const isolated = await mkdtemp(join(tmpdir(), 'gy-reminders-off-'))
+    try {
+      const result = await ingestReminders(isolated, {
+        userTexts: ['明天下午三点前把设计稿给我'],
+        modelReminders: [{ text: '模型抽取的承诺', dueAt: '2026-12-05T07:00:00.000Z', source: 'distill' }],
+        now: NOW,
+        context: { sessionId: 'ses_off', turn: 1 },
+        extract: 'off',
+      })
+      assert.equal(result.created.length, 0)
+      assert.equal(result.found, 0, 'a clear deadline must not be extracted either')
+      assert.equal((await loadReminders(isolated)).length, 0)
+    } finally {
+      await rm(isolated, { recursive: true, force: true })
+    }
+  })
+
+  await test('unattended turns off the two human-facing reminder surfaces only', () => {
+    const defaults = reminderDeliveryPlan({})
+    assert.deepEqual(defaults, { enabled: true, createSchedule: true, sessionHelloInject: true })
+
+    const unattended = reminderDeliveryPlan({ unattended: true })
+    assert.equal(unattended.enabled, true, 'recording and querying keep working')
+    assert.equal(unattended.createSchedule, false)
+    assert.equal(unattended.sessionHelloInject, false)
+
+    assert.equal(reminderDeliveryPlan({ reminders: { enabled: false } }).enabled, false)
+    const quiet = reminderDeliveryPlan({ reminders: { createSchedule: false } })
+    assert.equal(quiet.createSchedule, false)
+    assert.equal(quiet.sessionHelloInject, true, 'the two delivery switches stay independent')
   })
 
   await test('status transitions persist', async () => {

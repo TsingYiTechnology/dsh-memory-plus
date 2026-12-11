@@ -8,6 +8,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { existingSequences, handoffDir, maybeWriteHandoff, readLatestHandoff } from '../lib/astra.js'
+import { runLogSearch } from '../lib/tools.js'
 
 let passed = 0
 const failures = []
@@ -117,6 +118,85 @@ try {
   await test('astra.enabled false short-circuits', async () => {
     const engine = fakeEngine({ pressure: { pressureTokens: 990, contextWindow: 1000 }, config: { enabled: false } })
     assert.equal((await maybeWriteHandoff(engine, fakeAgent(), { roots })).written, false)
+  })
+
+  await test('astra.archiveSearch gates the raw-history search tool', async () => {
+    let calls = 0
+    const sessionQuery = {
+      searchSessions: async () => {
+        calls += 1
+        return {
+          items: [{
+            bestMatch: {
+              sessionId: 'ses_old',
+              seq: 3,
+              time: Date.UTC(2026, 11, 1),
+              snippet: 'pnpm test before committing',
+            },
+          }],
+        }
+      },
+    }
+
+    const disabled = await runLogSearch({
+      config: { astra: { archiveSearch: false } },
+      sessionQuery,
+      query: 'pnpm',
+      limit: 8,
+    })
+    assert.match(disabled.text, /disabled/i)
+    assert.equal(calls, 0, 'a disabled search must not reach the Host service')
+
+    const enabled = await runLogSearch({
+      config: { astra: { archiveSearch: true } },
+      sessionQuery,
+      query: 'pnpm',
+      limit: 8,
+    })
+    assert.equal(calls, 1)
+    assert.match(enabled.text, /ses_old/)
+    assert.equal(enabled.data.hits[0].sessionId, 'ses_old')
+
+    const unavailable = await runLogSearch({ config: { astra: {} }, sessionQuery: undefined, query: 'x', limit: 1 })
+    assert.match(unavailable.text, /unavailable/i)
+  })
+
+  await test('prefer writes a handoff before the default threshold', async () => {
+    // 70% pressure: below the default 80% trigger, above the prefer 65% trigger.
+    const preferRoot = join(root, 'prefer')
+    const preferEngine = fakeEngine({
+      pressure: { pressureTokens: 700, contextWindow: 1000 },
+      config: { mode: 'prefer' },
+    })
+    const state = { roots: { global: preferRoot, project: null, wsKey: 'wsprefer' }, lastTurn: 3 }
+    const outcome = await maybeWriteHandoff(preferEngine, fakeAgent(), state)
+    assert.equal(outcome.written, true)
+    assert.match(outcome.block, /交接优先/)
+    const audit = preferEngine.audits.find((entry) => entry.kind === 'handoff')
+    assert.equal(audit.record.mode, 'prefer')
+    assert.equal(audit.record.threshold, 0.65)
+
+    // The same pressure under coexist does nothing.
+    const coexistEngine = fakeEngine({ pressure: { pressureTokens: 700, contextWindow: 1000 } })
+    const quiet = await maybeWriteHandoff(coexistEngine, fakeAgent(), {
+      roots: { global: join(root, 'coexist'), project: null, wsKey: 'wscoexist' },
+      lastTurn: 3,
+    })
+    assert.equal(quiet.written, false)
+  })
+
+  await test('an unknown astra.mode falls back to coexist', async () => {
+    const engine = fakeEngine({
+      pressure: { pressureTokens: 900, contextWindow: 1000 },
+      config: { mode: 'bogus' },
+    })
+    const state = { roots: { global: join(root, 'badmode'), project: null, wsKey: 'wsbad' }, lastTurn: 1 }
+    const outcome = await maybeWriteHandoff(engine, fakeAgent(), state)
+    assert.equal(outcome.written, true, 'the invalid value must not disable the feature')
+    assert.ok(!outcome.block.includes('交接优先'))
+    const audit = engine.audits.find((entry) => entry.kind === 'handoff')
+    assert.equal(audit.record.mode, 'coexist')
+    assert.equal(audit.record.invalidMode, 'bogus')
   })
 
   await test('readLatestHandoff is null before any note exists', async () => {

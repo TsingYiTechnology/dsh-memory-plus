@@ -98,7 +98,8 @@ window.__ModuleLoader__.load({
       return fetch(`${rpc.url}?${query.toString()}`, init).then((response) =>
         response.json().then((payload) => {
           if (!response.ok || payload?.ok !== true) {
-            throw new Error(String(payload?.error ?? `HTTP ${response.status}`))
+            // Prefer the sentence the Host wrote for a human over the machine code.
+            throw new Error(String(payload?.message ?? payload?.error ?? `HTTP ${response.status}`))
           }
           return payload
         }),
@@ -168,7 +169,7 @@ window.__ModuleLoader__.load({
       { id: 'entries', label: '条目', title: '条目', sub: '按层过滤、按文本搜索，最近更新的排在前面' },
       { id: 'recall', label: '召回', title: '召回', sub: '上一次唤起的选择、打分构成与被丢弃的原因' },
       { id: 'distill', label: '沉淀', title: '沉淀', sub: '每轮对话结束后由子代理写入的结果' },
-      { id: 'settings', label: '参数', title: '参数', sub: '所有阈值与开关都在这里调整，保存后立即生效' },
+      { id: 'settings', label: '参数', title: '参数', sub: '所有阈值与开关都在这里调整；标有「重启后生效」的项需重载插件条目' },
     ]
     const SETTINGS_ROUTE = 'memory-plus.settings'
 
@@ -515,13 +516,13 @@ window.__ModuleLoader__.load({
               headers: { 'content-type': 'application/json' },
               body: JSON.stringify({ key: item.key, value: raw }),
             }).then((response) => response.json().then((body) => {
-              if (!response.ok || body?.ok !== true) throw new Error(String(body?.error ?? `HTTP ${response.status}`))
+              if (!response.ok || body?.ok !== true) throw new Error(String(body?.message ?? body?.error ?? `HTTP ${response.status}`))
               return body
             })),
           )
           .then((body) => {
             // Reflect the stored value: the server coerced it, so "0.70" becomes 0.7.
-            setFlash({ ok: true, text: item.label + ' 已保存为 ' + (Array.isArray(body.value) ? body.value.join(', ') : String(body.value)) })
+            setFlash({ ok: true, text: item.label + ' 已保存为 ' + (Array.isArray(body.value) ? body.value.join(', ') : String(body.value)) + (item.restart ? '（重启插件后生效）' : '') })
             setDraft((prev) => { const next = { ...prev }; delete next[item.key]; return next })
             if (Array.isArray(body.groups)) {
               setState({ phase: 'ready', groups: body.groups, error: null })
@@ -584,6 +585,9 @@ window.__ModuleLoader__.load({
               },
                 h('label', { className: 'gy-param-label' },
                   h('span', { className: 'gy-param-text' }, item.label),
+                  // The store root is resolved when an agent is created, so a saved change
+                  // cannot move a session that is already open. Say so on the row.
+                  item.restart ? h('span', { className: 'gy-param-restart' }, '重启后生效') : null,
                   // The hint belongs to the marker alone: it is anchored to the marker and
                   // opens only from it, so the pointer crossing the row does nothing.
                   item.hint

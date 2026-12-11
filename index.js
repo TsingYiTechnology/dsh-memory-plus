@@ -7,8 +7,8 @@
  */
 import z from '@deepseek-ai/schemastery'
 import { appendFileSync, mkdirSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { expandHome } from './lib/paths.js'
 import { MemoryEngine } from './lib/engine.js'
 import {
   DISTILL_LIMITS,
@@ -300,7 +300,9 @@ export function apply(ctx, config) {
   // would throw a ReferenceError and take the whole plugin down with it.
   const mark = (stage) => {
     try {
-      const dir = join(homedir(), '.dsh-memory', '_meta')
+      // Write under the configured root, not a hard-coded ~/.dsh-memory: the whole point
+      // of this trace is to explain a store the plugin cannot otherwise surface.
+      const dir = join(expandHome(config.store?.globalRoot ?? '~/.dsh-memory'), '_meta')
       mkdirSync(dir, { recursive: true })
       appendFileSync(join(dir, 'activation.log'), `${new Date().toISOString()} ${stage}\n`, 'utf8')
     } catch {

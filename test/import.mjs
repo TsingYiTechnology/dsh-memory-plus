@@ -210,6 +210,30 @@ await test('accepted and rejected candidates do not resurface on a force re-scan
   }
 })
 
+await test('an explicitly empty source list scans nothing instead of restoring defaults', async () => {
+  const roots = await makeRoots()
+  try {
+    await writeFile(join(roots.project, 'CLAUDE.md'), '- Always run pnpm test before committing.\n')
+    const empty = await scanImports({ roots, config: { sources: [] }, gate: GATE_DEFAULTS, now: NOW })
+    assert.equal(empty.skipped, 'no-sources')
+    assert.equal(empty.candidates.length, 0)
+    assert.equal(empty.dir, null, 'no batch directory is written when nothing can be scanned')
+
+    // A config that never mentions sources still uses the built-in defaults.
+    const defaults = await scanImports({
+      roots,
+      config: { minConfidence: 0.4 },
+      gate: GATE_DEFAULTS,
+      now: new Date(NOW.getTime() + 1000),
+      force: true,
+    })
+    assert.ok(defaults.candidates.length > 0, 'omitting the list keeps the default sources')
+  } finally {
+    await rm(roots.global, { recursive: true, force: true })
+    await rm(roots.project, { recursive: true, force: true })
+  }
+})
+
 await test('a workspace without a project root is skipped instead of scanning cwd', async () => {
   const roots = await makeRoots()
   try {

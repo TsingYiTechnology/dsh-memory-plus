@@ -1,6 +1,6 @@
 # 首启向导（`ui.wizard`）设计
 
-> 状态：设计稿（待确认）。
+> 状态：**已实现**。卡片挂在 `shell.overlay`；状态与迁移在 `lib/wizard.js`，RPC 动作为 `wizard` / `wizard-complete`。
 > 目标：让 `ui.wizard` 与 `_meta/wizard.json` 从「定义了但没人读」变成一次真实的首启体验。
 
 ## 1. 现状
@@ -115,8 +115,8 @@ due = ui.wizard !== false
 - `test/rpc-route.mjs`：`wizard` 返回 `due` 与当前值；`wizard-complete` 落盘并审计；token/回环仍生效。
 - 客户端：静态断言向导组件注册了 `shell.overlay` 且只在 `due` 时渲染；手动验证 4 条（新根弹出、完成后再进不弹、unattended 不弹、已有库升级不弹）。
 
-## 9. 待确认
+## 9. 已确认的决定
 
-1. 浮层 Modal（推荐）还是页签内卡片？
-2. 三个开关是否就是 `recall.enabled` / `distill.enabled` / `reminders.enabled`，还是要加 `ui.recallBadges`？
-3. 已有记忆库自动标记完成（推荐）还是让老用户也看一次？
+1. 形态采用 `shell.overlay` 浮层卡片；「光忆」页签头部的「首启向导」按钮可随时手动打开。
+2. 首版只放 `recall.enabled` / `distill.enabled` / `reminders.enabled` 三个开关；`WIZARD_KEYS` 与卡片行保持可扩展。
+3. 已有记忆库自动迁移为完成、不弹窗；老用户通过按钮手动查看。

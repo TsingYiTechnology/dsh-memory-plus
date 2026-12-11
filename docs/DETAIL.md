@@ -113,6 +113,10 @@ directory (`SIBLING`), or when one names the other as a dependency (`DEPENDS_ON`
 
 Deadlines are extracted from each turn by two passes: a deterministic regex pass that runs even when the distiller fails or times out, and the distiller's own `reminders` array. `reminders.enabled: false` removes the feature; `reminders.extract: "off"` disables extraction itself, so neither pass records anything. `distill.extractReminders: false` keeps the regex pass but stops the distiller from being asked: the prompt paragraph and the output-schema property are both dropped, so the model never spends output on deadlines it would not be allowed to use. Both switches are editable in the parameter panel (`reminders.extract` as an `auto`/`off` select, `distill.extractReminders` as a boolean).
 
+## First run
+
+`ui.wizard` shows a one-card overlay on first use: three switches (recall, distill, reminders) seeded from the live config. Both buttons complete the wizard; "开始使用" first writes the changed switches through the override layer, and completion is recorded in `_meta/wizard.json`. A store that already holds memories is migrated to completed without showing the card, and the 光忆 panel's 「首启向导」 button reopens it at any time. `unattended` and `ui.wizard: false` suppress the automatic card.
+
 ## Known limits
 
 - Recall uses lexical scoring (CJK bigrams + BM25). Semantically related wording that shares no term is not recalled; the optional embedding path is not implemented yet.

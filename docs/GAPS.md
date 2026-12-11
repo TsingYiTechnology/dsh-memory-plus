@@ -31,7 +31,7 @@
 | 1 | **技能层（已实现，`feat/skills-import`）**。`store` 读取 `skills/*.md` 为 `skill` 层；`memory_write(layer:"skill")` 可写；达到 `skills.minSupport/minSessions/minConfidence` 的日志事实自动晋升，原始日志保留 | `lib/skills.js`；`lib/store.js` 的 `writeSkill`；`test/skills.mjs` |
 | 2 | **跨工具导入（已实现，`feat/skills-import`）**。扫描 `import.sources` 到 `imports/<ts>/` 候选；`import.minConfidence` 区分项目符号（0.45）与段落（0.30）；`/memory review` 接受后才写入项目笔记，绝不进规则层 | `lib/importer.js`；`test/import.mjs` |
 | 3 | **导出与脱敏（已实现，`feat/hygiene`）**。`/memory export` 写 `_meta/export/<ts>/`，`redactOnExport` 决定是否经过 `redactSecrets`，manifest 记录大小、sha256 与命中的凭证类型 | `lib/export.js`；`lib/gate.js` 的 `redactSecrets`；`test/export.mjs` |
-| 4 | **首启向导未实现**。`ui.wizard`、`_meta/wizard.json` 都已定义，客户端无向导组件，Host 也不读该文件 | `index.js:276`；`lib/paths.js:92`；`client.js` 无 wizard |
+| 4 | **首启向导（已实现，`feat/p0-wizard`）**。`shell.overlay` 一屏卡片，三个开关初始值来自当前配置；「开始使用」写 overrides，「保持默认」只写完成标记；已有记忆库自动迁移不弹窗，面板「首启向导」按钮可手动打开 | `lib/wizard.js`；`lib/rpc-route.js` 的 `wizard` 动作；`client.js` |
 | 5 | **保留期与读取扫描（已实现，`feat/hygiene`）**。超期 daily/weekly 日志移到 `archive/<layer>/`（归档而非删除，按 mtime 计龄）；读取时 `credentialScan` 过滤含凭证的条目并计数 | `lib/hygiene.js`；`lib/store.js` 的 `setCredentialScan`；`test/hygiene.mjs` |
 | 6 | **召回标记（已实现，`feat/p0-recall-badges`）**。注入消息的 `source.summary` 带上「记忆召回 N 条」，DSH Chat 在折叠的上下文行里显示它；`ui.recallBadges` 关闭时不再附带 summary，召回块本身照常注入 | `lib/render.js` 的 `recallNoticeSummary`；`lib/engine.js`；`test/settings.mjs` |
 | 7 | **`astra.mode`（已实现，`feat/p0-astra-mode`）**。`prefer` 在 65% 压力时提前写交接笔记，指针块声明笔记优先并记录 `mode`/`threshold` 审计；`coexist` 不变。插件无法阻止宿主压缩 | [`docs/ASTRA-MODE.md`](ASTRA-MODE.md)；`lib/handoff.js`、`lib/astra.js` |
@@ -78,7 +78,7 @@
 2. **P0 收尾**：首启向导（`feat/p0-wizard`）与剩余两个设置键（`gate.customDenyRegex`、`astra.files`）。trash/restore 已落地。
 3. **治理闭环**：`protection` + 状态机 + `supersedes`/冲突候选（P1-13/14）。
 4. **巩固与并发**：`derived_from` 链路，再做 1 万条基准，最后才碰派生视图与写锁（P1-15、P2-18/19）。
-5. **体验补齐**：关系/提醒/交接面板页、首启向导、导入审阅（P3-25）。
+5. **体验补齐**：关系/提醒/交接面板页、导入审阅（P3-25）。
 
 ## 已完成基线（不要重做）
 

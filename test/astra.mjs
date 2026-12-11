@@ -161,6 +161,44 @@ try {
     assert.match(unavailable.text, /unavailable/i)
   })
 
+  await test('prefer writes a handoff before the default threshold', async () => {
+    // 70% pressure: below the default 80% trigger, above the prefer 65% trigger.
+    const preferRoot = join(root, 'prefer')
+    const preferEngine = fakeEngine({
+      pressure: { pressureTokens: 700, contextWindow: 1000 },
+      config: { mode: 'prefer' },
+    })
+    const state = { roots: { global: preferRoot, project: null, wsKey: 'wsprefer' }, lastTurn: 3 }
+    const outcome = await maybeWriteHandoff(preferEngine, fakeAgent(), state)
+    assert.equal(outcome.written, true)
+    assert.match(outcome.block, /交接优先/)
+    const audit = preferEngine.audits.find((entry) => entry.kind === 'handoff')
+    assert.equal(audit.record.mode, 'prefer')
+    assert.equal(audit.record.threshold, 0.65)
+
+    // The same pressure under coexist does nothing.
+    const coexistEngine = fakeEngine({ pressure: { pressureTokens: 700, contextWindow: 1000 } })
+    const quiet = await maybeWriteHandoff(coexistEngine, fakeAgent(), {
+      roots: { global: join(root, 'coexist'), project: null, wsKey: 'wscoexist' },
+      lastTurn: 3,
+    })
+    assert.equal(quiet.written, false)
+  })
+
+  await test('an unknown astra.mode falls back to coexist', async () => {
+    const engine = fakeEngine({
+      pressure: { pressureTokens: 900, contextWindow: 1000 },
+      config: { mode: 'bogus' },
+    })
+    const state = { roots: { global: join(root, 'badmode'), project: null, wsKey: 'wsbad' }, lastTurn: 1 }
+    const outcome = await maybeWriteHandoff(engine, fakeAgent(), state)
+    assert.equal(outcome.written, true, 'the invalid value must not disable the feature')
+    assert.ok(!outcome.block.includes('交接优先'))
+    const audit = engine.audits.find((entry) => entry.kind === 'handoff')
+    assert.equal(audit.record.mode, 'coexist')
+    assert.equal(audit.record.invalidMode, 'bogus')
+  })
+
   await test('readLatestHandoff is null before any note exists', async () => {
     assert.equal(await readLatestHandoff(roots, 'ses_never'), null)
   })

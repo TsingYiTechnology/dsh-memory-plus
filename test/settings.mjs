@@ -179,6 +179,14 @@ test('the panel renders enum rows as a select', () => {
   assert.match(client, /item\.type === 'boolean' \|\| item\.type === 'enum'/, 'a discrete choice commits at once')
 })
 
+test('astra.mode is an enum row that does not promise to disable compaction', () => {
+  const items = describeSettings(config).flatMap((group) => group.items)
+  const mode = items.find((item) => item.key === 'astra.mode')
+  assert.equal(mode.type, 'enum')
+  assert.deepEqual(mode.options, ['coexist', 'prefer'])
+  assert.match(mode.hint, /不会关闭/)
+})
+
 test('specFor finds a spec and returns undefined for an unknown key', () => {
   assert.equal(specFor('recall.minLexical').type, 'number')
   assert.equal(specFor('recall.nope'), undefined)

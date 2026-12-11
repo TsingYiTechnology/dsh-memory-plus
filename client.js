@@ -573,10 +573,17 @@ window.__ModuleLoader__.load({
           h('div', { className: 'gy-param-list' },
             group.items.map((item) => {
               const value = Object.prototype.hasOwnProperty.call(draft, item.key) ? draft[item.key] : item.value
+              const choices = Array.isArray(item.options) ? item.options.slice() : []
+              if (item.type === 'enum' && value !== null && value !== undefined && !choices.includes(String(value))) {
+                // Keep an unknown stored value visible instead of silently showing the first
+                // option; the server refuses to write anything outside the declared list.
+                choices.push(String(value))
+              }
               const onChange = (event) => {
                 const next = item.type === 'boolean' ? event.target.checked : event.target.value
-                // Checkboxes commit immediately; typed values wait for the pause.
-                change(item, next, item.type === 'boolean')
+                // Checkboxes and selects are discrete choices: commit at once. Typed values
+                // wait for the pause so a multi-digit number is written once.
+                change(item, next, item.type === 'boolean' || item.type === 'enum')
               }
               return h('div', {
                 className: item.hint ? 'gy-param-row gy-param-row-hinted' : 'gy-param-row',
@@ -603,7 +610,13 @@ window.__ModuleLoader__.load({
                 ),
                 item.type === 'boolean'
                   ? h('input', { type: 'checkbox', className: 'gy-param-check', checked: value === true, onChange })
-                  : item.type === 'list'
+                  : item.type === 'enum'
+                    ? h('select', {
+                        className: 'gy-param-input gy-param-select',
+                        value: value === null || value === undefined ? '' : String(value),
+                        onChange,
+                      }, choices.map((option) => h('option', { key: option, value: option }, option)))
+                    : item.type === 'list'
                     ? h('textarea', {
                         className: 'gy-param-input gy-param-textarea',
                         rows: 4,

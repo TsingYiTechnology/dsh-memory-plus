@@ -205,6 +205,20 @@ test('the recall badge names the injected count and honours ui.recallBadges', ()
   assert.equal(recallNoticeSummary({ count: 0 }), null)
 })
 
+test('the last two P0 settings rows carry their real shapes', () => {
+  const items = describeSettings(config).flatMap((group) => group.items)
+  const deny = items.find((item) => item.key === 'gate.customDenyRegex')
+  assert.equal(deny.type, 'list')
+  assert.ok(deny.hint, 'the list explains what a matching regex does')
+  assert.deepEqual(coerceValue(deny, 'foo\nbar\n').value, ['foo', 'bar'])
+
+  const files = items.find((item) => item.key === 'astra.files')
+  assert.equal(files.type, 'integer')
+  assert.equal(files.min, 0)
+  assert.equal(files.max, 50)
+  assert.ok(files.hint)
+})
+
 test('specFor finds a spec and returns undefined for an unknown key', () => {
   assert.equal(specFor('recall.minLexical').type, 'number')
   assert.equal(specFor('recall.nope'), undefined)

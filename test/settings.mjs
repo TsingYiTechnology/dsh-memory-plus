@@ -224,6 +224,14 @@ test('specFor finds a spec and returns undefined for an unknown key', () => {
   assert.equal(specFor('recall.nope'), undefined)
 })
 
+test('the parameter page keeps only the root and store groups on the first level', () => {
+  const client = readFileSync('client.js', 'utf8')
+  assert.match(client, /const TOP_LEVEL_SETTING_GROUPS = \['root', 'store'\]/)
+  assert.match(client, /const \[section, setSection\] = useState\(null\)/)
+  assert.match(client, /className: 'gy-subpage-link'/)
+  assert.match(client, /'← 返回参数'/)
+})
+
 console.log(`\n${passed} passed, ${failures.length} failed`)
 if (failures.length > 0) {
   for (const failure of failures) console.error(failure.error)

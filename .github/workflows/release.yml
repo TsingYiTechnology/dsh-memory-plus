@@ -65,6 +65,9 @@ jobs:
 
       # An installable bundle needs the Host entry, the client half, the patch and the
       # details document; packing is the step that can silently drop one of them.
+      # INSTALL.md and README.md travel inside the tarball too: a user who only has the
+      # unpacked directory must be able to follow the install guide offline, and the
+      # README/GAPS files are linked from those guides.
       - name: Verify packed file list
         run: |
           listing="$(tar -tzf "$asset")"
@@ -72,7 +75,8 @@ jobs:
           for required in package/package.json package/index.js package/client.js \
                           package/cordis.patch.yml package/icon.svg \
                           package/locale/zh.json package/locale/en.json \
-                          package/docs/DETAIL.md package/INSTALL.md \
+                          package/docs/DETAIL.md package/docs/GAPS.md \
+                          package/INSTALL.md package/README.md \
                           package/lib/engine.js; do
             if ! printf '%s\n' "$listing" | grep -qx "$required"; then
               echo "missing from the tarball: $required" >&2
@@ -102,7 +106,7 @@ jobs:
 
             ### 安装
 
-            完整步骤见 [INSTALL.md](https://github.com/${{ github.repository }}/blob/${{ inputs.tag || github.ref_name }}/INSTALL.md)。
+            完整步骤见 [INSTALL.md](https://github.com/${{ github.repository }}/blob/${{ inputs.tag || github.ref_name }}/INSTALL.md)；发行包 `.tgz` 里也带了一份 `INSTALL.md`，解压后离线可读。
 
             1. 下载本页的 `dsh-memory-plus-${{ env.version }}.tgz`，解压到固定目录；解压后**直接包含 `package.json` 的那一层**就是插件目录。
             2. 桌面应用窗口：用内置 `plugin_manager` 安装 `link:<插件目录绝对路径>`。

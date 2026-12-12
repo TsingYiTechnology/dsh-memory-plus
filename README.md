@@ -9,7 +9,7 @@
 ![license](https://img.shields.io/badge/license-AGPL--3.0-blue)
 ![plugin](https://img.shields.io/badge/DeepSeek%20Harness-plugin-4D6BFE)
 
-[为什么](#为什么) · [能力总览](#能力总览) · [架构](#架构) · [接入-dsh](#接入-dsh) · [使用](#使用) · [配置](#配置) · [开发](#开发) · [文档](#文档索引)
+[为什么](#为什么) · [能力总览](#能力总览) · [架构](#架构) · [安装](INSTALL.md) · [使用](#使用) · [配置](#配置) · [开发](#开发) · [文档](#文档索引)
 
 </div>
 
@@ -93,6 +93,8 @@
       name: '@local/dsh-memory-plus'
 ```
 
+**安装**：桌面应用窗口用内置 `plugin_manager`（`install_bundle` → `link:<插件目录>`）；浏览器里打开同一 DSH 地址，可在「插件」页安装本地目录；`dsh web` 服务可用 `dsh plugin --profile web add link:<插件目录>`。三条路径的完整步骤、验证判据、升级回滚与故障排查见 [`INSTALL.md`](INSTALL.md)。
+
 把仓库作为 bundle 安装到 profile 后，**不需要重启应用**：
 
 | 改了什么 | 生效方式 |
@@ -101,6 +103,7 @@
 | `client.js`、`lib/panel-css.js` | 重载插件条目 → 刷新页面 |
 | `docs/**`、`test/**` | 不需要动作 |
 
+安装步骤（桌面窗口 / 浏览器 / 命令行三条路径、验证判据、升级回滚与故障排查）见 [`INSTALL.md`](INSTALL.md)；
 精确命令与磁盘判据见 [`docs/RELOAD.md`](docs/RELOAD.md)；桌面窗口为什么需要独立取数通道见 [`docs/TRANSPORT.md`](docs/TRANSPORT.md)。
 
 ## 使用

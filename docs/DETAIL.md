@@ -44,6 +44,7 @@ The 参数 page is two levels: the first screen keeps only 总开关 and 存储�
   imports/                   pending cross-tool imports (review before use)
   _meta/                     activation / write / distill audit logs, trash, exports
   _meta/states.jsonl         lifecycle records (state, protection), append-only
+  _meta/supersedes.jsonl     declared replacement links: { newer, older, reason }
   _meta/journal-archive/     per-fact automatic archive: <id>.json + index.jsonl
 
 <project>/.dsh-memory/
@@ -71,6 +72,8 @@ The 参数 page is two levels: the first screen keeps only 总开关 and 存储�
 | `/memory restore <id>` | Put the remembered lines back, clear the tombstone, and consume the trash record — or, when the fact was retired by the automatic archive, restore it from `_meta/journal-archive/` |
 | `/memory state [id] [state]` | Show every non-active entry, or read / change one entry's state (`active`, `dormant`, `archived`) |
 | `/memory pin <id>` / `unpin <id>` | Protect a fact from automatic archival, or release it |
+| `/memory supersede <old> <new> [reason]` | Declare that one fact replaces another; the older one stops being recalled |
+| `/memory conflicts` | Propose pairs where one fact reads as a revision of another; nothing changes until `supersede` |
 | `/memory topics` | Topics formed by related memories, with the terms that name them |
 | `/memory related <id>` | Memories linked to one memory, and the keys that link them |
 | `/memory graph [refresh]` | Known workspaces and how they relate |
@@ -110,6 +113,8 @@ directory (`SIBLING`), or when one names the other as a dependency (`DEPENDS_ON`
 | `memory_workspaces` | Known workspaces and how they relate to each other |
 | `memory_audit` | Inspect one entry's evidence chain, lifecycle state and score history |
 | `memory_lifecycle` | List entries that are dormant/archived/superseded or protected, or change one entry's state |
+| `memory_supersede` | Declare (or withdraw) that one fact replaces another |
+| `memory_conflicts` | Propose conflict candidates; changes nothing |
 | `reminder_list` | List remembered deadlines with due time and status |
 | `reminder_update` | Close or dismiss a deadline |
 | `memory_search(scope:"handoff")` | Re-read this session's latest handoff note |
@@ -142,6 +147,25 @@ Protection is what automatic maintenance may not cross. A fact is protected when
 lives in a rule layer, is pinned, was written explicitly (`source: tool`), or carries
 `protection: manual` / `system` in a state record. Protected facts are never archived
 or marked dormant automatically; `/memory forget` remains an explicit human escape.
+
+## Supersession and conflicts
+
+Recall must not inject two facts that disagree as if both held. The two halves are
+deliberately asymmetric:
+
+- **Supersession is declared.** `/memory supersede <old> <new>` or `memory_supersede`
+  appends `{ newer, older, reason }` to `_meta/supersedes.jsonl`. The store reads the
+  links, the older fact resolves to `superseded`, and automatic recall skips it;
+  `memory_search` still returns it, labelled. Withdrawing a link returns it to active.
+  A protected fact may only be retired by a rule-layer conclusion, so a model cannot
+  quietly overturn a pinned note.
+- **Conflicts are proposals.** `/memory conflicts` and `memory_conflicts` look for two
+  **active** facts in the **same layer** that share concrete anchors and where at least
+  one carries revision language ("不再", "改为", "actually", "switched to"). The newer one
+  is proposed as the winner and nothing is written until someone declares the direction.
+
+`memory_related` reports these candidates per fact, so "what else is like this" and
+"what might contradict this" are answered together.
 
 ## Remembered deadlines
 

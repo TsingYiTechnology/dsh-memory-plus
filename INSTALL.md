@@ -245,8 +245,8 @@ Get-Content "$env:USERPROFILE\.dsh-memory\_meta\routes.log" -Tail 4
 |---|---|---|
 | 页签里没有「光忆」 | `~/.dsh-memory/_meta/activation.log` 有没有新的 `apply:enter` | 没有 → 插件没有激活：检查 `list_bundles` 里是否已在 `dsh.profile.bundles`，装的是否是**桌面端在读的 profile** |
 | 激活了但没有页签 | `~/.dsh-memory/_meta/index-inject.jsonl` 的 `clientRev` | 客户端 bundle 没被页面加载：完全重启应用并 `Ctrl+F5`。仍不行请把该文件最后一行（含 `clientRev`、`origin`）反馈 |
-| 面板空白 / 提示「显示的是快照」 | 说明桌面窗口的 HTTP 通道跨站被拒（401 且无 CORS 头） | 这是**预期降级**：读走 Host 注入的快照。要**改参数**请在浏览器打开同一 DSH 地址 |
-| 参数页保存失败 | 是否在桌面窗口里操作 | 同上一行：写配置需要浏览器打开同一 `http://127.0.0.1:<port>` |
+| 面板提示「显示的是快照」 | `routes.log` 里有没有 `stage:view-rpc ok` | 正常情况下桌面窗口走 `/memory-plus.rpc`，不需要浏览器。仍显示快照说明这层通道没答上：先看 `stage:view-rpc`，再点面板上的「刷新」重试 |
+| 参数页保存失败 | `routes.log` 的 `stage:view-rpc ok`；是否被非 loopback 访问 | 写配置同样走 `/memory-plus.rpc`，**不需要**换到浏览器。仍失败时把面板上的报错原文和 `routes.log` 最后几行一起反馈 |
 | 概览页 404 / 面板报 `Failed to fetch` | `routes.log` 是否缺少 `start:exit` / `stage:view-rpc ok` | 路由没注册成功：多半是 `apply()` 中途抛错，看 `activation.log` 的 `apply:start-failed` 行 |
 | `apply:start-failed` 出现 | 报错文本 | 先确认插件目录完整（§2.1 五项检查）；把该行原文连同版本号反馈 |
 | 安装报「找不到 pnpm」 | 宿主安装器实际调用的 pnpm 路径与版本 | 先记录该路径与版本再反馈（常见于终端 PATH 与宿主环境不一致），不要盲目全局安装或重装插件 |

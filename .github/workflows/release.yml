@@ -1,0 +1,128 @@
+name: release
+
+# Build the v0.1.0-style release asset from a version tag.
+#
+# The bundle is distributed as a packed plugin directory, so the release asset is the
+# exact `pnpm pack` tarball (a .tgz that downloads as dsh-memory-plus-<version>.tgz),
+# plus a SHA-256 checksum for INSTALL.md §2.1. Nothing is published to a registry:
+# the package stays `private` and scoped `@local`.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to (re)build the release for, e.g. v0.1.0'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: build and publish release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # Fail the release before it exists if the tag and the manifest disagree:
+      # the install guide and every later upgrade check compare these two.
+      - name: Check tag matches package version
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          tag="${{ inputs.tag || github.ref_name }}"
+          if [ "$tag" != "v$version" ]; then
+            echo "tag $tag does not match package.json version v$version" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_ENV"
+
+      # Same gate CI runs on main: a release must not skip the suites.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run test suites
+        run: pnpm test
+
+      - name: Pack the bundle
+        run: |
+          mkdir -p dist
+          pnpm pack --pack-destination dist
+          tarball="$(ls dist/*.tgz)"
+          mv "$tarball" "dist/dsh-memory-plus-$version.tgz"
+          echo "asset=dist/dsh-memory-plus-$version.tgz" >> "$GITHUB_ENV"
+          ls -l dist
+
+      # An installable bundle needs the Host entry, the client half, the patch and the
+      # details document; packing is the step that can silently drop one of them.
+      - name: Verify packed file list
+        run: |
+          listing="$(tar -tzf "$asset")"
+          echo "$listing"
+          for required in package/package.json package/index.js package/client.js \
+                          package/cordis.patch.yml package/icon.svg \
+                          package/locale/zh.json package/locale/en.json \
+                          package/docs/DETAIL.md package/INSTALL.md \
+                          package/lib/engine.js; do
+            if ! printf '%s\n' "$listing" | grep -qx "$required"; then
+              echo "missing from the tarball: $required" >&2
+              exit 1
+            fi
+          done
+
+      - name: Write checksum
+        run: |
+          cd dist
+          sha256sum "dsh-memory-plus-$version.tgz" > "dsh-memory-plus-$version.tgz.sha256"
+          cat "dsh-memory-plus-$version.tgz.sha256"
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          name: 光忆 (Memory Plus) ${{ env.version }}
+          files: |
+            dist/dsh-memory-plus-${{ env.version }}.tgz
+            dist/dsh-memory-plus-${{ env.version }}.tgz.sha256
+          fail_on_unmatched_files: true
+          body: |
+            ## 光忆 (Memory Plus) ${{ env.version }}
+
+            DeepSeek Harness 的主动式长期记忆插件：每轮边界主动召回、分层 Markdown 存储、可解释的写入与召回。
+
+            ### 安装
+
+            完整步骤见 [INSTALL.md](https://github.com/${{ github.repository }}/blob/${{ inputs.tag || github.ref_name }}/INSTALL.md)。
+
+            1. 下载本页的 `dsh-memory-plus-${{ env.version }}.tgz`，解压到固定目录；解压后**直接包含 `package.json` 的那一层**就是插件目录。
+            2. 桌面应用窗口：用内置 `plugin_manager` 安装 `link:<插件目录绝对路径>`。
+            3. 命令行 `dsh web`：`dsh plugin --profile web add link:<插件目录绝对路径>`。
+
+            ```powershell
+            # 校验下载（对照本页的 .sha256 文件）
+            Get-FileHash .\dsh-memory-plus-${{ env.version }}.tgz -Algorithm SHA256
+            ```
+
+            ### 三分钟验证
+
+            - 会话顶部多出「光忆」页签，`/memory` 返回双根与各层条数；
+            - `~/.dsh-memory/_meta/activation.log` 末尾出现新的 `apply:enter` / `apply:exit`；
+            - `~/.dsh-memory/_meta/routes.log` 出现 `start:exit` 与 `stage:view-rpc ok`。
+
+            ### 本版限制
+
+            - 检索基于字面（BM25 + 中文 bigram），换说法但无共同字词的内容召回不到；
+            - 桌面窗口读取走 Host 注入的快照，**改参数需在浏览器打开同一 DSH 地址**；
+            - 面板不实时刷新；多工作区并发写未加锁。完整清单见 [docs/GAPS.md](https://github.com/${{ github.repository }}/blob/main/docs/GAPS.md)。
+
+            > 发行物为 `pnpm pack` 生成的插件目录包，不发布到任何 npm registry。

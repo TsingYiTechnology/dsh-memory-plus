@@ -232,6 +232,7 @@ window.__ModuleLoader__.load({
       import: '外部约定扫描与候选审阅',
       ui: '面板诊断与召回标记',
       hygiene: '保留期、凭证过滤与导出脱敏',
+      archive: '单条事实的自动归档与休眠',
     }
 
     /**

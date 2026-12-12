@@ -43,6 +43,8 @@ The 参数 page is two levels: the first screen keeps only 总开关 and 存储�
   handoffs/<workspaceKey>/   multi-segment handoff notes
   imports/                   pending cross-tool imports (review before use)
   _meta/                     activation / write / distill audit logs, trash, exports
+  _meta/states.jsonl         lifecycle records (state, protection), append-only
+  _meta/journal-archive/     per-fact automatic archive: <id>.json + index.jsonl
 
 <project>/.dsh-memory/
   rules.md                   project rules (prompt section)
@@ -66,7 +68,9 @@ The 参数 page is two levels: the first screen keeps only 总开关 and 存储�
 | `/memory review [accept\|reject <id...>]` | Review candidates; accepting writes project notes, never rules |
 | `/memory export` | Copy every portable layer under `_meta/export/<ts>/`, redacted by `hygiene.redactOnExport` |
 | `/memory forget <id>` | Remove the fact's source lines into `_meta/trash/<id>.json`; the tombstone audits the deletion |
-| `/memory restore <id>` | Put the remembered lines back, clear the tombstone, and consume the trash record |
+| `/memory restore <id>` | Put the remembered lines back, clear the tombstone, and consume the trash record — or, when the fact was retired by the automatic archive, restore it from `_meta/journal-archive/` |
+| `/memory state [id] [state]` | Show every non-active entry, or read / change one entry's state (`active`, `dormant`, `archived`) |
+| `/memory pin <id>` / `unpin <id>` | Protect a fact from automatic archival, or release it |
 | `/memory topics` | Topics formed by related memories, with the terms that name them |
 | `/memory related <id>` | Memories linked to one memory, and the keys that link them |
 | `/memory graph [refresh]` | Known workspaces and how they relate |
@@ -104,12 +108,40 @@ directory (`SIBLING`), or when one names the other as a dependency (`DEPENDS_ON`
 | `memory_related` | Memories linked to one memory, with the files/symbols/terms that link them |
 | `memory_topics` | Topics formed by related memories; pass an id to see its members |
 | `memory_workspaces` | Known workspaces and how they relate to each other |
-| `memory_audit` | Inspect one entry's evidence chain and score history |
+| `memory_audit` | Inspect one entry's evidence chain, lifecycle state and score history |
+| `memory_lifecycle` | List entries that are dormant/archived/superseded or protected, or change one entry's state |
 | `reminder_list` | List remembered deadlines with due time and status |
 | `reminder_update` | Close or dismiss a deadline |
 | `memory_search(scope:"handoff")` | Re-read this session's latest handoff note |
 
 `memory_search(scope: "logs")` reads raw session history through the Host's cross-session search, and `astra.archiveSearch: false` refuses that call before the Host service is reached.
+
+## Lifecycle and protection
+
+Every entry carries a resolved `lifecycle: { state, protection, reasons }`, computed on
+read from three sources that may each be absent: the explicit state file
+(`_meta/states.jsonl`), facts the store can derive (a fact listed in another entry's
+`supersedes` is `superseded`; a fact listed in the archive index is `archived`; a
+journal fact untouched for `archive.dormantAfterDays` is `dormant`), and the entry's own
+fields.
+
+| State | Recalled automatically | How it is reached |
+|---|---|---|
+| `active` | yes | default |
+| `dormant` | no | `archive.dormantAfterDays`, or `/memory state <id> dormant` |
+| `archived` | no | `archive.autoRetainDays`, or `/memory state <id> archived` |
+| `superseded` | no | another entry lists it in `supersedes` |
+| `forgotten` | no | `/memory forget` (tombstone, never reaches this module) |
+
+An explicit record always wins, including `active`: that is how a retired fact comes
+back without deleting its archive record. `memory_search` still returns dormant,
+archived and superseded entries — a search is an explicit question — but the hit is
+labelled with its state and automatic recall skips it.
+
+Protection is what automatic maintenance may not cross. A fact is protected when it
+lives in a rule layer, is pinned, was written explicitly (`source: tool`), or carries
+`protection: manual` / `system` in a state record. Protected facts are never archived
+or marked dormant automatically; `/memory forget` remains an explicit human escape.
 
 ## Remembered deadlines
 

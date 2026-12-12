@@ -301,6 +301,21 @@ export const Config = z.object({
     dailyRetentionDays: z.number().step(1).min(7).max(3650).default(180),
     weeklyRetentionDays: z.number().step(1).min(30).max(3650).default(730),
   }),
+
+  /**
+   * Lifecycle: when an untouched journal fact is retired, and when it reads as dormant.
+   *
+   * Both are per-fact, unlike `hygiene.*` which moves whole expired files. Rules, pinned
+   * facts and explicit writes are never touched by either; `/memory state` and
+   * `/memory pin` are the manual overrides.
+   */
+  archive: z.object({
+    enabled: z.boolean().default(true),
+    /** Retire a journal fact untouched for this many days; 0 disables per-fact archiving. */
+    autoRetainDays: z.number().step(1).min(0).max(3650).default(90),
+    /** A journal fact untouched this long reads as dormant (kept, not recalled); 0 disables. */
+    dormantAfterDays: z.number().step(1).min(0).max(3650).default(0),
+  }),
 })
 
 /**

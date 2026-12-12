@@ -165,7 +165,8 @@ await test('a missing trash record is reported, not invented', async () => {
     const engine = { rootsFor: () => roots, store, config: {}, gateConfig: () => ({}) }
     const reply = await register(engine).handler({ agent: { id: 'ses_test' }, rawInput: 'restore mem_missing' })
     assert.equal(reply.kind, 'error')
-    assert.match(reply.text, /No trash record/)
+    // Restore now also looks in the per-fact archive, so the wording names both places.
+    assert.match(reply.text, /No trash or archive record/)
     assert.equal(await readTrashRecord(roots.global, 'mem_missing'), null)
     assert.equal(trashPath(roots.global, 'mem_missing').endsWith('mem_missing.json'), true)
   } finally {

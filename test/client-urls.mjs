@@ -101,6 +101,29 @@ test('the tooltip is anchored to the marker, not stretched across the row', () =
   assert.match(source, /gy-param-helpwrap/, 'the marker and its tooltip share one anchor element')
 })
 
+test('the view pulls again on a timer instead of showing what the page loaded with', () => {
+  // The panel sits open beside a conversation that keeps writing memory, so a view that only
+  // rendered once went stale the moment anything happened. Both pages use the same hook.
+  assert.match(source, /function useAutoRefresh\(/, 'a shared refresh timer exists')
+  assert.match(source, /setInterval\(/, 'it is a timer, not a one-off')
+  assert.match(source, /document\.visibilityState === 'hidden'/, 'a hidden window does not poll')
+  assert.match(source, /useAutoRefresh\(refresh\)/, 'the memory pages refresh themselves')
+  assert.match(source, /useAutoRefresh\(reloadQuietly\)/, 'the parameter page re-reads stored values')
+})
+
+test('a manual refresh asks the Host to rebuild its snapshot too', () => {
+  // Otherwise "refresh" re-renders the same injected copy and looks like it did nothing.
+  assert.match(source, /refresh: tick > 0/, 'only an explicit refresh requests a rebuild')
+  assert.match(source, /query\.set\('refresh', '1'\)/, 'the flag is sent on the view transport')
+  assert.ok(!/refresh: true/.test(source), 'opening the panel does not pay for a rebuild')
+})
+
+test('the snapshot notice stops promising live data', () => {
+  // It is a copy taken at render time, up to one refresh interval old.
+  assert.match(source, /注入的快照/)
+  assert.ok(!/下面是打开本页时的记忆快照；刷新页面可更新/.test(source))
+})
+
 console.log(`\n${passed} passed, ${failures.length} failed`)
 if (failures.length > 0) {
   for (const failure of failures) console.error(failure.error)

@@ -78,8 +78,11 @@ function exchange(route, options) {
 
 const engine = {
   config: { recall: { minScore: 0.35 }, enabled: true },
-  store: { audit: async () => {} },
+  store: { audit: async () => {}, load: async () => ({ entries: [] }) },
   defaultRoots: () => ({ global: '/tmp', project: null }),
+  rootsFor: () => ({ global: '/tmp', project: null }),
+  rootsForSession: () => ({ global: '/tmp', project: null }),
+  ctx: {},
   logger: { warn() {} },
 }
 
@@ -139,6 +142,43 @@ await test('an unknown action is refused, not guessed at', async () => {
   })
   assert.equal(response.status, 400)
   assert.equal(JSON.parse(response.payload).error, 'unknown-action')
+})
+
+await test('a refresh rebuilds the injected snapshot instead of waiting for the timer', async () => {
+  // The page shows what the Host cached at render time. Without this, a view left open
+  // keeps rendering a copy up to 30 seconds old: the reload has nothing newer to show.
+  let rebuilt = 0
+  const refreshable = { ...engine, refreshSnapshot: async () => { rebuilt += 1 } }
+  const { registered, route } = mount(refreshable)
+  const refreshed = await exchange(route, {
+    url: `${RPC_PATH}?token=${registered.token}&action=overview&refresh=1`,
+  })
+  assert.equal(refreshed.status, 200)
+  assert.equal(JSON.parse(refreshed.payload).ok, true)
+  assert.equal(rebuilt, 1, 'the cache is rebuilt on an explicit refresh')
+})
+
+await test('opening the view does not rebuild the snapshot', async () => {
+  // A rebuild scans the whole store, and opening the panel happens far more often than a
+  // person pressing refresh, so only an explicit request pays for it.
+  let rebuilt = 0
+  const refreshable = { ...engine, refreshSnapshot: async () => { rebuilt += 1 } }
+  const { registered, route } = mount(refreshable)
+  await exchange(route, { url: `${RPC_PATH}?token=${registered.token}&action=overview` })
+  await exchange(route, { url: `${RPC_PATH}?token=${registered.token}&action=settings` })
+  assert.equal(rebuilt, 0)
+})
+
+await test('a failed snapshot rebuild does not fail the read it followed', async () => {
+  // The live overview was already built for this response; a cache write failing after it
+  // is a degraded next page load, not a failed one now.
+  const broken = { ...engine, refreshSnapshot: async () => { throw new Error('ENOSPC') } }
+  const { registered, route } = mount(broken)
+  const response = await exchange(route, {
+    url: `${RPC_PATH}?token=${registered.token}&action=overview&refresh=1`,
+  })
+  assert.equal(response.status, 200)
+  assert.equal(JSON.parse(response.payload).ok, true)
 })
 
 await test('set validates the key and the value before writing', async () => {

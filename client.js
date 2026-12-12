@@ -132,6 +132,8 @@ window.__ModuleLoader__.load({
       const settings = options ?? {}
       const query = new URLSearchParams({ token: rpc.token, action })
       if (settings.session) query.set('session', String(settings.session))
+      // Never set for a value of `false`: the option only ever adds a rebuild request.
+      if (settings.refresh) query.set('refresh', '1')
       const init = { method: settings.body ? 'POST' : 'GET', credentials: 'omit' }
       if (settings.body) {
         // A CORS-safelisted content type keeps this a simple request: no preflight, which
@@ -273,6 +275,20 @@ window.__ModuleLoader__.load({
       if (Number.isNaN(date.getTime())) return ''
       const pad = (n) => String(n).padStart(2, '0')
       return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+    }
+
+    /** Refresh now and every 30 seconds, so a view left open does not go stale. */
+    function useAutoRefresh(onRefresh, seconds = 30) {
+      useEffect(() => {
+        if (typeof window === 'undefined' || typeof onRefresh !== 'function') return undefined
+        const timer = window.setInterval(() => {
+          // A hidden window costs nothing to keep fresh, but asking a backgrounded one every
+          // 30 seconds is waste; it refreshes on the next tick after being shown again.
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+          onRefresh()
+        }, seconds * 1000)
+        return () => window.clearInterval(timer)
+      }, [onRefresh, seconds])
     }
 
     function useEnsureStyle() {
@@ -600,6 +616,34 @@ window.__ModuleLoader__.load({
 
       useEffect(() => { load() }, [load])
 
+      // The stored values can move under the page: another surface saves a setting, or a
+      // hand-edited overrides file is reloaded. Re-read on the same cadence as the memory
+      // pages. Rows that hold an unsaved edit are not overwritten by the incoming values.
+      const draftRef = useRef({})
+      draftRef.current = draft
+      const busyRef = useRef({})
+      busyRef.current = busy
+      const reloadQuietly = useCallback(() => {
+        if (Object.keys(busyRef.current ?? {}).some((key) => busyRef.current[key])) return
+        callRpc('settings')
+          .then((payload) => {
+            const groups = Array.isArray(payload.groups) ? payload.groups : null
+            if (!groups) return
+            const kept = {}
+            const pending = draftRef.current ?? {}
+            for (const [key, value] of Object.entries(pending)) {
+              const row = groups.flatMap((group) => group.items ?? []).find((item) => item.key === key)
+              if (row && String(row.value) !== String(value)) kept[key] = value
+            }
+            setState({ phase: 'ready', groups, error: null })
+            setDraft(kept)
+          })
+          .catch(() => {
+            // Keep what is on screen: a transient miss must not blank the settings page.
+          })
+      }, [])
+      useAutoRefresh(reloadQuietly)
+
       const save = useCallback((item, raw) => {
         setBusy((prev) => ({ ...prev, [item.key]: true }))
         const write = (key, value) => callRpc('set', { body: { key, value } })
@@ -738,7 +782,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'gy-main-inner' },
         state.fromSnapshot
           ? h('div', { className: 'gy-flash' },
-              '数据接口暂不可用，下面是打开本页时的参数快照；保存会尝试走本地通道。')
+              '数据接口暂不可用，下面是打开本页时注入的参数快照；保存会尝试走本地通道。')
           : null,
         flash ? h('div', { className: flash.ok ? 'gy-flash' : 'gy-flash gy-flash-error' }, flash.text) : null,
         activeGroup
@@ -936,7 +980,12 @@ window.__ModuleLoader__.load({
         const query = sessionId ? `?session=${encodeURIComponent(sessionId)}` : ''
         // The view transport first: it carries its own token and CORS headers, so it works
         // in the desktop window where a cross-site request cannot present the session cookie.
-        callRpc('overview', sessionId ? { session: sessionId } : undefined)
+        // `refresh=1` only on an explicit refresh: it asks the Host to also rebuild the
+        // document snapshot, which costs a full overview scan, so opening the panel does not do it.
+        callRpc('overview', {
+          ...(sessionId ? { session: sessionId } : {}),
+          refresh: tick > 0,
+        })
           .then((payload) => {
             if (controller.signal.aborted) return
             setState({ phase: 'ready', data: payload.overview, error: null })
@@ -963,6 +1012,10 @@ window.__ModuleLoader__.load({
         setTick((value) => value + 1)
       }, [])
 
+      // The panel stays open beside the conversation, where memory is being written the whole
+      // time. Pull again on a timer instead of showing what the page loaded with.
+      useAutoRefresh(refresh)
+
       const data = state.data
       const active = PAGES.find((item) => item.id === page) ?? PAGES[0]
       const projectLabel = data?.roots?.project
@@ -980,9 +1033,12 @@ window.__ModuleLoader__.load({
             : h('div', null,
               // The desktop window cannot reach /api, so the view renders the snapshot the
               // Host injected and says so rather than pretending it is live.
+              // Reached only when the live route is unreachable in both the transport and the
+              // API path. The injected snapshot is a render-time copy up to 30 seconds old,
+              // so say it is a copy of this page load rather than calling it live data.
               state.fromSnapshot
                 ? h('div', { className: 'gy-flash' },
-                    '数据接口暂不可用，下面是打开本页时的记忆快照；刷新页面可更新。')
+                    '数据接口暂不可用，下面是打开本页时注入的快照；点「刷新」会重新请求。')
                 : null,
               page === 'entries'
                 ? h(EntriesPage, { data })

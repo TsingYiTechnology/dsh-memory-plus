@@ -1,8 +1,8 @@
 # 光忆尚未完成的内容
 
-基线：`main` @ `752b5fc`（v0.1.0 已发布），2026-12-13 逐项对照代码重新核对。
+基线：`main` @ `752b5fc`（v0.1.0 已发布）+ P1 三分支，2026-12-13 逐项对照代码核对。
 
-> 本次核对口径：每条缺口都以**代码现状 + 测试是否存在**为准，不沿用历史更新日志。`pnpm test` 当前 **30/30 套件通过**。
+> 本次核对口径：每条缺口都以**代码现状 + 测试是否存在**为准，不沿用历史更新日志。`pnpm test` 当前 **33/33 套件通过**。
 
 ## 相对上一版的校正（先说结论）
 
@@ -24,12 +24,13 @@
 - 回收站与 `/memory restore`
 - 设置页全量暴露（`recall.layers.*`、`skills.*`、`import.*`、`gate.customDenyRegex`、`astra.files` 等），`store.*` 三项标注「重启后生效」
 
-## P1 治理与巩固（剩余 2 项）
+## P1 治理与巩固（剩余 0 项）
 
 | # | 缺口 | 证据 |
 |---|---|---|
-| 13 | **没有保护字段与状态机**。计划中的 `active / superseded / dormant / archived / forgotten` 一个都没有；没有 `protection`，自动维护无法区分“可动”与“不可动” | `lib/` 中 `protection` / `dormant` / `superseded` 命中 0 处 |
-| 14 | **没有 `supersedes` 与冲突候选**。关系服务里 `conflicts` 恒为空数组，是占位；召回不会抑制被替代结论，也不会生成待裁决冲突 | `lib/relations/service.js:110` → `conflicts: []` |
+| 13 | **保护字段与状态机（已完成，`feat/p1-protection`）**。`active / superseded / dormant / archived` 由 `lib/lifecycle.js` 解析，`forgotten` 仍是墓碑；保护来自规则层、`pinned`、显式写入与 `protection` 字段，自动归档与休眠都被它挡住 | `lib/lifecycle.js`、`lib/archive.js`、`lib/lifecycle-store.js`；`test/lifecycle.mjs` |
+| 14 | **`supersedes` 与冲突候选（已完成，`feat/p1-supersedes`）**。替代关系是 `_meta/supersedes.jsonl` 里的显式记录，被替代的事实变 `superseded` 且召回不再注入；`conflicts` 不再是空数组，改为真实候选（同层、共享锚点、带修订措辞） | `lib/supersedes.js`、`lib/relations/service.js`；`test/supersedes.mjs` |
+| 15 | **巩固链路（已完成，`feat/p1-consolidation`）**。同主题日志事实按共享锚点聚合成一条抽象项目笔记，`derived_from` 回链全部证据；结论只写抽象句、不抄原文，且在证据集增长前不重写 | `lib/consolidation.js`；`test/consolidation.mjs` |
 | 16 | ~~导入候选审阅~~ **已完成** | `feat/skills-import` |
 | 17 | ~~遗忘彻底~~ **已完成** | `lib/trash.js`；`test/trash.mjs` |
 

@@ -309,6 +309,13 @@ export const Config = z.object({
    * facts and explicit writes are never touched by either; `/memory state` and
    * `/memory pin` are the manual overrides.
    */
+  /** Consolidation: abstract conclusions from several journal facts (GAPS P1-15). */
+  consolidation: z.object({
+    enabled: z.boolean().default(true),
+    /** Facts about one subject needed before a consolidated note is written. */
+    minFacts: z.number().step(1).min(2).max(20).default(3),
+  }),
+
   archive: z.object({
     enabled: z.boolean().default(true),
     /** Retire a journal fact untouched for this many days; 0 disables per-fact archiving. */

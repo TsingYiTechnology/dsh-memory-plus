@@ -74,6 +74,7 @@ The 参数 page is two levels: the first screen keeps only 总开关 and 存储�
 | `/memory pin <id>` / `unpin <id>` | Protect a fact from automatic archival, or release it |
 | `/memory supersede <old> <new> [reason]` | Declare that one fact replaces another; the older one stops being recalled |
 | `/memory conflicts` | Propose pairs where one fact reads as a revision of another; nothing changes until `supersede` |
+| `/memory consolidate` | Summarise the subjects several journal facts share into project notes, each linked back via `derived_from` |
 | `/memory topics` | Topics formed by related memories, with the terms that name them |
 | `/memory related <id>` | Memories linked to one memory, and the keys that link them |
 | `/memory graph [refresh]` | Known workspaces and how they relate |
@@ -115,6 +116,7 @@ directory (`SIBLING`), or when one names the other as a dependency (`DEPENDS_ON`
 | `memory_lifecycle` | List entries that are dormant/archived/superseded or protected, or change one entry's state |
 | `memory_supersede` | Declare (or withdraw) that one fact replaces another |
 | `memory_conflicts` | Propose conflict candidates; changes nothing |
+| `memory_consolidate` | Write an abstract project note per subject, linked to the facts behind it |
 | `reminder_list` | List remembered deadlines with due time and status |
 | `reminder_update` | Close or dismiss a deadline |
 | `memory_search(scope:"handoff")` | Re-read this session's latest handoff note |
@@ -166,6 +168,28 @@ deliberately asymmetric:
 
 `memory_related` reports these candidates per fact, so "what else is like this" and
 "what might contradict this" are answered together.
+
+## Consolidation
+
+Several facts about one subject become one conclusion. `/memory consolidate` and
+`memory_consolidate` group **active journal facts** (`daily`/`weekly`) by the anchors
+they share — a file, a command, a config key — and write one project note per subject
+with `source: consolidated` and `derived_from: [ids]`.
+
+Two properties are deliberate:
+
+- **The conclusion is an abstraction, not a copy.** The note holds one line naming the
+  subject and its shared anchors. Copying the raw facts would put the exact text of a
+  journal fact into a note, and because the store merges entries by normalised text the
+  copy would overwrite the journal occurrence's id and provenance. The evidence is the
+  `derived_from` list; the facts stay in their journal, byte-for-byte untouched.
+- **It converges.** A note is rewritten only when its evidence set grows, and notes are
+  never used as inputs, so consolidating twice writes nothing the second time. A model
+  may reword the conclusion, but never the evidence set: `derived_from` is always the
+  deterministic group.
+
+A subject needs `consolidation.minFacts` facts (default 3) before a note is written;
+`consolidation.enabled: false` turns the pass off.
 
 ## Remembered deadlines
 

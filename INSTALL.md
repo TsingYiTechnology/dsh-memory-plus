@@ -17,7 +17,7 @@
 | 项 | 要求 | 怎么核对 |
 |---|---|---|
 | DeepSeek Harness | 已在运行；启动后能看到会话界面 | — |
-| 运行环境 | 桌面版内置运行时；命令行版需要 Node 22 或 24 | `node -v` |
+| 运行环境 | 桌面版内置运行时；命令行版需要 Node 22 | `node -v` |
 | 插件目录 | 解压后的发行目录**父路径**（索引会向上查找 `package.json`） | 见 §2 |
 | 插件依赖 | **无需** `pnpm install`：光忆只依赖 DSH 运行时自带的 `@deepseek-ai/schemastery` | 见 §8「未知插件」 |
 
@@ -31,7 +31,7 @@
 
    | 文件 | 用途 |
    |---|---|
-   | `dsh-memory-plus-0.1.0.tgz` | 插件目录包（`pnpm pack` 生成，约 215 KB） |
+   | `dsh-memory-plus-0.1.0.tgz` | 插件目录包（`pnpm pack` 生成，含 `INSTALL.md`，离线也能照着装） |
    | `dsh-memory-plus-0.1.0.tgz.sha256` | 校验和 |
 
    > `.tgz` 就是 tar + gzip：Windows 10/11 自带 `tar`，**不需要装解压软件**（见第 2 步）。
@@ -56,9 +56,24 @@
    tar -xzf ~/Downloads/dsh-memory-plus-0.1.0.tgz -C ~/DSH-Plugins/dsh-memory-plus-0.1.0
    ```
 
-   > ⚠️ 包内所有文件都在一层 **`package/`** 子目录下，`package/package.json` 就是插件清单。两种做法都行，但只取其一：
-   > - 把 `package/` 里的内容整体移到 `D:\DSH-Plugins\dsh-memory-plus-0.1.0\`（推荐，路径更短）；
-   > - 或者直接安装 `D:\DSH-Plugins\dsh-memory-plus-0.1.0\package`。
+   > ⚠️ 包内所有文件都在一层 **`package/`** 子目录下，`package/package.json` 就是插件清单。解压完**立刻二选一，并记住最终的那一层**（下文称它为「插件目录」`<PluginDir>`）：
+   >
+   > - **搬平**（推荐，路径更短；§3 的示例都按这一种写）：
+   >
+   >   ```powershell
+   >   $PluginDir = "D:\DSH-Plugins\dsh-memory-plus-0.1.0"
+   >   Get-ChildItem "$PluginDir\package" -Force | Move-Item -Destination $PluginDir
+   >   Remove-Item "$PluginDir\package"
+   >   ```
+   >
+   >   ```bash
+   >   # macOS / Linux
+   >   cd ~/DSH-Plugins/dsh-memory-plus-0.1.0 && mv package/* package/.[!.]* . 2>/dev/null; rmdir package
+   >   ```
+   >
+   > - **不搬平**：`<PluginDir>` 就是 `D:\DSH-Plugins\dsh-memory-plus-0.1.0\package`。§3、§7 里凡是写到 `dsh-memory-plus-0.1.0` 结尾的路径，都要补上 `\package`。
+   >
+   > 搬平后自检（两条都为 `True` 才算对）：`Test-Path "$PluginDir\package.json"`、`!(Test-Path "$PluginDir\package")`。
    >
    > 不要解压到「下载」「临时文件」目录；安装时必须指向**直接包含 `package.json` 的那一层**。
 
@@ -95,9 +110,9 @@
              "D:\DSH-Plugins\dsh-memory-plus-0.1.0\docs\DETAIL.md"
    ```
 
-   五个都应为 `True`；出现 `False` 说明压缩包不完整或选错了层级，不要继续安装。
+   五个都应为 `True`。全为 `False` 通常不是包损坏，而是层级选错：若 `<目录>\package\package.json` 存在，插件目录应是 `<目录>\package`（见 §2.1 第 2 步）。只有 `package.json` 也找不到，才说明下载不完整。
 
-### 2.2 从源码（开发者）
+### 2.2 从源码（仅开发者；用发行包安装的跳过本节）
 
    ```powershell
    git clone https://github.com/TsingYiTechnology/dsh-memory-plus.git
@@ -106,7 +121,9 @@
    pnpm install               # 只有跑测试才需要；插件本身不读 node_modules
    ```
 
-   要安装的目录就是仓库根目录（**不要**指向里面的 `package/` 之类子目录，源码目录没有那一层）。
+   要安装的目录就是仓库根目录（**不要**指向里面的 `package/` 之类子目录；源码目录没有那一层）。
+
+   > 发行包解压目录里**没有** `.git`、`pnpm-lock.yaml`、`test/`、`scripts/`，本节命令在那种目录里跑不起来——发行包用户回到 §2.1。
 
 ## 3. 三条安装路径
 
@@ -135,8 +152,8 @@
 dsh plugin --profile web add link:D:/DSH-Plugins/dsh-memory-plus-0.1.0    # Windows 用正斜杠或引号
 dsh plugin --profile web add link:~/DSH-Plugins/dsh-memory-plus-0.1.0     # macOS / Linux 用绝对路径
 
-# 想改代码后立即生效（软链，源码目录改动会同步）
-# 想隔离一份拷贝（此后源码改动不再影响已装版本）：把 link: 换成 file:
+# 只想装、不改代码：用 link: 和 §2.1 第 2 步定下来的 <PluginDir> 即可
+# file: 会拷贝一份隔离副本，之后解压目录被移动/删除也不影响已装版本（link: 不能挪目录）
 ```
 
 > `link:` 安装后**不能移动或重命名该目录**；移动了要重新 `add` 一次。若提示已安装，先 `dsh plugin --profile <profile> remove @local/dsh-memory-plus` 再添加。
@@ -239,13 +256,14 @@ Get-Content "$env:USERPROFILE\.dsh-memory\_meta\routes.log" -Tail 4
 | 沉淀似乎没发生 | `~/.dsh-memory/_meta/distill.jsonl`（`distill-fallback.jsonl` 也出现则表示走了降级） | 沉淀依赖 `ctx.subagents` 的 `spawn` provider；profile 缺该 provider 时按设计降级为规则抽取（置信度更低）。正常 profile 自带该 provider |
 | 召回一条都没有 | 参数页 `recall.minScore` / `minLexical`；`/memory why` | 阈值过高会一条都不召；先用默认值，或临时把 `minScore` 调低验证链路 |
 | 卡片上显示的是英文名「Memory Plus」 | 界面语言 | 插件卡片按 `locale/zh.json` 显示「光忆」，切换成中文界面后即为中文 |
-| 会话打不开、报 `failed to project session` | 是否由旧版本写入过 `text: null` 的召回通知 | 用源码里的 `node tools/repair-null-notice.mjs`（先 dry run，确认后加 `--apply`）修复；该工具不在发行包里，需从源码获取 |
+| 会话打不开、报 `failed to project session` | 是否由旧版本写入过 `text: null` 的召回通知 | 该修复工具不在发行包里。发行包用户下载后运行：`Invoke-WebRequest "https://raw.githubusercontent.com/TsingYiTechnology/dsh-memory-plus/v0.1.0/tools/repair-null-notice.mjs" -OutFile "$env:TEMP\repair-null-notice.mjs"`，然后 `node "$env:TEMP\repair-null-notice.mjs"`（先 dry run，确认后加 `--apply`）；有源码就在仓库根跑 `node tools/repair-null-notice.mjs` |
 
 ### 收集故障信息时请附带
 
 - DSH 版本（桌面端：关于/设置页；命令行：`dsh --version`）、操作系统
 - 当前 profile（桌面端为 `desktop`）与 `list_bundles` 里本插件的 `version` / `source`
 - 安装入口（桌面 / 浏览器 / 命令行）与执行的 spec
+- 插件目录绝对路径，以及 `Test-Path "<插件目录>\package.json"` 的结果（用来判断 `package/` 有没有搬平）
 - `activation.log`、`routes.log` 的尾部各 5 行与最早的一条底层错误原文
 - **公开前脱敏**：删除 API key、cookie、个人目录用户名与无关会话内容
 

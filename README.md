@@ -5,7 +5,7 @@
 **给 DeepSeek Harness 加一层长期记忆：你不必每次重新交代上下文。**
 
 [![test](https://github.com/TsingYiTechnology/dsh-memory-plus/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/TsingYiTechnology/dsh-memory-plus/actions/workflows/test.yml)
-![node](https://img.shields.io/badge/node-22%20%7C%2024-brightgreen)
+![node](https://img.shields.io/badge/node-22-brightgreen)
 ![license](https://img.shields.io/badge/license-AGPL--3.0-blue)
 ![plugin](https://img.shields.io/badge/DeepSeek%20Harness-plugin-4D6BFE)
 
@@ -17,7 +17,7 @@
 
 光忆把记忆放在磁盘上：一层层 Markdown 与 JSONL，全部可读、可 grep、可 `git diff`、可手工编辑。DSH 侧只持有可丢弃的派生缓存。它不做「聊天记录摘要」——它做的是**在需要的那一刻，把相关的过去带回来**，并且每一次召回、写入、拒绝都能回答「为什么」。
 
-> 当前状态：**M0–M5.5 已实现**，29 个测试套件在 Node 22/24 × Ubuntu/Windows 上通过。
+> 当前状态：**M0–M5.5 已实现**，29 个测试套件在 Node 22 × Ubuntu/Windows 上通过。
 > 尚未完成的能力与优先级见 [`docs/GAPS.md`](docs/GAPS.md)。
 
 ## 为什么
@@ -148,8 +148,8 @@ pnpm install
 pnpm test          # 29 个套件，失败会列出套件名
 ```
 
-- 运行时：Node 22 或 24；包管理器 pnpm（版本由 `packageManager` 固定）
-- CI：[`.github/workflows/test.yml`](.github/workflows/test.yml)，Node 22/24 × Ubuntu/Windows
+- 运行时：Node 22；包管理器 pnpm（版本由 `packageManager` 固定）
+- CI：[`.github/workflows/test.yml`](.github/workflows/test.yml)，Node 22 × Ubuntu/Windows
 - 测试会固定 `TZ=Asia/Shanghai`：提醒断言按上海墙上时间写，UTC runner 与本地结果一致
 - `test/module-shape.mjs` 静态检查 Host 半没有 `require` / `module.exports` / `__dirname`；`test/activate.mjs` 真的 import 入口并跑 `apply()`，避免「纯函数全绿、插件起不来」
 - 提交前建议：`pnpm test` + 按 [`docs/RELOAD.md`](docs/RELOAD.md) 重载一次插件，确认 `routes.log` 出现 `start:exit`
